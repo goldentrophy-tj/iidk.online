@@ -310,7 +310,7 @@ function hashIp(ipAddress) { // TODO: add a salt
     return hashValue.toString('hex');
 }
 
-const defaultServerData = { admins: [], patreon: [], poll: null, "option-a": null, "option-b": null };
+const defaultServerData = { patreon: [], poll: null, "option-a": null, "option-b": null };
 
 // Read serverdata.json. If it does not exist, create it with the default contents
 async function readServerData() {
@@ -344,35 +344,6 @@ const friendFetchTimes = {};
 const friendChangeTimes = {};
 const bannedIps = {};
 const activeRooms = {};
-
-async function addAdmin(name, userId) {
-    try {
-        const serverDataContents = await readServerData();
-        if (!Array.isArray(serverDataContents.admins)) return false;
-        serverDataContents.admins.push({ name: name, "user-id": userId });
-        await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
-        await refreshServerData();
-        return true;
-    } catch (error) {
-        console.log(error.toString());
-        return false;
-    }
-}
-
-async function removeAdmin(userId) {
-    try {
-        const serverDataContents = await readServerData();
-        if (!Array.isArray(serverDataContents.admins)) return false;
-        const originalLength = serverDataContents.admins.length;
-        serverDataContents.admins = serverDataContents.admins.filter(admin => admin["user-id"] !== userId);
-        if (serverDataContents.admins.length === originalLength) return false;
-        await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
-        await refreshServerData();
-        return true;
-    } catch (error) {
-        return false;
-    }
-}
 
 async function addPatron(userId, discordId, name, icon) {
     try {
@@ -447,16 +418,6 @@ function isInvalidId(id) {
   const hasInvalidChars = /[^0-9A-F]/.test(id);
 
   return isTooShort || hasLowercase || hasInvalidChars;
-}
-
-function isAdmin(id) {
-    try {
-        const parsedServerData = JSON.parse(serverData);
-        return Array.isArray(parsedServerData?.admins) &&
-            parsedServerData.admins.some(admin => admin["user-id"] === id);
-    } catch {
-        return false;
-    }
 }
 
 function formatDateTime(timestamp) {
@@ -1165,13 +1126,10 @@ const server = http.createServer(async (request, response) => {
             bannedIds = bannedIds.filter(bId => bId !== id);
             await fsp.writeFile("./bannedids.txt", bannedIds.join("\n"));
             response.writeHead(200).end(JSON.stringify({ status: 200 }));
-        } else if (request.method === 'POST' && ['/addadmin', '/removeadmin', '/setpoll'].includes(request.url)) {
+        } else if (request.method === 'POST' && request.url === '/setpoll') {
             const data = await readRequestBody(request);
             if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
-            let success = false;
-            if (request.url === '/addadmin') success = await addAdmin(data.name, data.id);
-            else if (request.url === '/removeadmin') success = await removeAdmin(data.id);
-            else if (request.url === '/setpoll') success = await setPoll(data.poll, data.a, data.b);
+            const success = await setPoll(data.poll, data.a, data.b);
             response.writeHead(success ? 200 : 400).end(JSON.stringify({ status: success ? 200 : 400 }));
         } else if (request.method === 'POST' && request.url === "/addpatreon") {
             const data = await readRequestBody(request);
