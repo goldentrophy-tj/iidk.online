@@ -64,7 +64,7 @@
 <ul>
 <li>The menu loads ConsoleU (Console), a separate service operated at <code>gtconsole.space</code>, whenever it starts in game. It is used for administration, announcements and moderation. The loader is open source at <a href="https://tianjo.cc/Console/Client" rel="noopener noreferrer">tianjo.cc/Console/Client</a>.</li>
 <li>On load, the menu asks <code>gtconsole.space</code> for a signed manifest, sending the project ID built into the menu, the platform (<code>pc</code>) and the loader version. Like any web request, this exposes your IP address to that server.</li>
-<li>The menu then downloads the ConsoleU runtime, checks its size and SHA-256 against the manifest, and checks the manifest's signature against a public key built into the menu. Anything that fails a check is not loaded. The last verified runtime is cached in <code>%LocalAppData%ConsoleU</code> and used when you are offline.</li>
+<li>The menu then downloads the ConsoleU runtime, checks its size and SHA-256 against the manifest, and checks the manifest's signature against a public key built into the menu. Anything that fails a check is not loaded. The last verified runtime is cached in <code>%LocalAppData%/ConsoleU</code> and used when you are offline.</li>
 <li>The verified runtime is loaded into the game process and runs there, so it is code that runs on your computer, separate from the menu itself. Through it, administrators can show announcements, turn mods on or off, disable the menu, and give cosmetics. ConsoleU checks permissions for admin features.</li>
 <li>This policy covers the backend at <code>iidk.online</code>. It does not describe what the ConsoleU runtime or <code>gtconsole.space</code> collects or stores, which is up to that service.</li>
 </ul>
