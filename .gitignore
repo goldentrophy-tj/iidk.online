@@ -1,0 +1,4 @@
+pscp.exe
+.env
+*.bat
+.vscode/
