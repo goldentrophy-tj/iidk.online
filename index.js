@@ -1,59 +1,1664 @@
+/*
+
+I apologize to future developers.
+
+Copyright (C) 2026  Goldentrophy Software
+https://github.com/QubitGT/Keisanki
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+require('dotenv').config();
+
 const http = require('http');
-const fs = require('fs');
-const path = require('path');
+const https = require('https');
+const fsp = require('fs').promises;
+const ws = require('ws');
+const crypto = require('crypto');
+const { exec, execFile, spawn } = require('child_process');
+const util = require('util');
+const sqlite3 = require("sqlite3").verbose();
 
-try {
-    for (const line of fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/)) {
-        const m = line.match(/^\s*([\w.]+)\s*=\s*(.*?)\s*$/);
-        if (m && !(m[1] in process.env)) process.env[m[1]] = m[2];
+// Redact the working directory and user name so they do not appear in logs
+{
+    const os = require('os');
+    const secretStrings = new Set([__dirname, process.cwd(), os.homedir()]);
+    let userName = '';
+    try { userName = os.userInfo().username; } catch {}
+    const userNameRegex = userName && userName !== 'root'
+        ? new RegExp(`(?<![A-Za-z0-9_-])${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_-])`, 'g') : null;
+    const secretsSorted = [...secretStrings].filter(s => s && s !== '/' && s.length > 1).sort((a, b) => b.length - a.length);
+    const redact = s => {
+        for (const h of secretsSorted) s = s.split(h).join('[path]');
+        return userNameRegex ? s.replace(userNameRegex, '[user]') : s;
+    };
+    for (const m of ['log', 'info', 'warn', 'error']) {
+        const original = console[m].bind(console);
+        console[m] = (...args) => original(redact(util.format(...args)));
     }
-} catch (e) { console.error('No .env loaded:', e.message); }
+}
 
-const server = http.createServer(async (req, res) => {
+const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
+
+const db = new sqlite3.Database(process.env.DB_PATH || './records.db');
+const dbGet = util.promisify(db.get.bind(db));
+const dbAll = util.promisify(db.all.bind(db));
+const dbRun = util.promisify(db.run.bind(db));
+
+db.configure("busyTimeout", 1000);
+db.on('profile', (sql, time) => {
+    if (time > 300) {
+        console.log(`Slow SQL query (${time}ms)`);
+    }
+});
+
+let bannedIds = [];
+let banWebhook = process.env.BANDATA_WEBHOOK_URL || ''; // Not use
+let secretKey = process.env.SECRET_KEY || '';
+let hashKey = process.env.HASH_KEY || '';
+let voteData = { "a-votes": [], "b-votes": [] };
+let serverData = '{"error":"No data available"}';
+let playerIdMap = {};
+
+const voteFilePath = './votes.json';
+
+async function initFriendDb() {
+    await dbRun(`
+        CREATE TABLE IF NOT EXISTS user_data (
+            ip_hash TEXT PRIMARY KEY,
+            userid TEXT NOT NULL,
+            last_seen INTEGER NOT NULL
+        )
+    `);
+
+    await dbRun(`
+        CREATE INDEX IF NOT EXISTS idx_userid ON user_data(userid)
+    `);
+
+    // Create records at startup, because without it every cache flush crashes
+    await dbRun(`
+        CREATE TABLE IF NOT EXISTS records (
+            id TEXT NOT NULL,
+            nickname TEXT,
+            room TEXT,
+            cosmetics TEXT,
+            color TEXT,
+            platform TEXT,
+            timestamp INTEGER NOT NULL,
+            raw_json TEXT NOT NULL,
+            PRIMARY KEY (id, room)
+        )
+    `);
+
+    await dbRun(`
+        CREATE TABLE IF NOT EXISTS friendships (
+            user_hash TEXT NOT NULL,
+            friend_hash TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('friend', 'outgoing', 'incoming')),
+            created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+            PRIMARY KEY (user_hash, friend_hash, status)
+        )
+    `);
+
+    await dbRun(`
+        CREATE INDEX IF NOT EXISTS idx_friend_lookup ON friendships(friend_hash, status)
+    `);
+
+    // Delete old friend data
+    const oneMonthAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
+
     try {
-        const clientIp = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
+        await dbRun(`
+            DELETE FROM friendships
+            WHERE created_at < ?
+        `, [oneMonthAgo]);
 
-        if (req.method === 'GET' && req.url === '/serverdata') {
-            const response = {
-                "menu-version": "8.3.0",
-                "min-version": "0.0.0",
-                "min-console-version": "0.0.0",
-                "discord-invite": "https://discord.gg/iidk",
-                "motd": `This menu has been discontinued. It will no longer be receiving updates, please switch to a community instance at crimsoncauldron.dev/instances.
+        console.log(`Deleted old friend data (older than 1 month)`);
+    } catch (error) {
+        console.error('Error while deleting old friend data:', error.message);
+    }
+}
 
-Thank you for 2 years of service, I had fun, and I wish even the ones who hated me the best lives.  ~ crimsoncauldron
-<alpha=128>{2} {0} {3}<alpha=255>`,
-                "admins": [],
-                "super-admins": [],
-                "patreon": [],
-                "detected-mods": [],
-                "poll": "The menu has been discontinued. Please switch to a community instance at crimsoncauldron.dev/instances.",
-                "option-a": "<3",
-                "option-b": "Luv yall"
+async function checkFriendship(userHash, friendHash) {
+    try {
+        const friendRelation = await dbGet(`
+            SELECT 1 FROM friendships
+            WHERE user_hash = ? AND friend_hash = ? AND status = 'friend'
+            LIMIT 1
+        `, [userHash, friendHash]);
+
+        return !!friendRelation;
+    } catch (error) {
+        console.error('Error while checking friend relationship:', error.message);
+        return false;
+    }
+}
+
+async function init() {
+    if (banWebhook) {
+        console.log('Ban webhook configured');
+    } else {
+        console.log('Ban webhook is not configured.');
+    }
+
+    if (secretKey) {
+        console.log('Secret key configured');
+    } else {
+        console.log('Secret key is not configured.');
+    }
+
+    if (hashKey) {
+        console.log('Hash key configured');
+    } else {
+        console.log('Hash key is not configured.');
+    }
+
+    async function writeVoteFile() {
+        try {
+            await fsp.writeFile(voteFilePath, JSON.stringify(voteData, null, 2), 'utf8');
+            console.log(`File written successfully: ${new Date().toLocaleTimeString()}`);
+        } catch (error) {
+            console.error('Error while writing file:', error);
+        }
+    }
+
+    try {
+        const voteString = (await fsp.readFile(voteFilePath, 'utf8')).trim();
+        voteData = JSON.parse(voteString);
+        console.log('Vote data loaded');
+    } catch (e) {
+        console.log('Vote file is missing or invalid. Creating a new one.');
+        voteData = { "a-votes": [], "b-votes": [] };
+        await writeVoteFile();
+    }
+
+    setInterval(writeVoteFile, 60000);
+
+    function purgeOldTimestamps() {
+        const now = Date.now();
+        const oneHour = 60 * 60 * 1000;
+
+        console.log('Running hourly cleanup...');
+
+        for (const ip in voteIntervals) {
+            if (now - voteIntervals[ip] > (2 * oneHour)) {
+                delete voteIntervals[ip];
+            }
+        }
+
+        for (const ip in ttsRequestTimes) {
+            if (now - ttsRequestTimes[ip] > oneHour) {
+                delete ttsRequestTimes[ip];
+            }
+        }
+
+        for (const ip in friendFetchTimes) {
+            if (now - friendFetchTimes[ip] > oneHour) {
+                delete friendFetchTimes[ip];
+            }
+        }
+
+        for (const ip in friendChangeTimes) {
+            if (now - friendChangeTimes[ip] > oneHour) {
+                delete friendChangeTimes[ip];
+            }
+        }
+
+        for (const ip in bannedIps) {
+            if (now - bannedIps[ip] > oneHour) {
+                delete bannedIps[ip];
+            }
+        }
+
+        for (const dir in activeRooms) {
+            if (now - activeRooms[dir].timestamp > (30 * 60 * 1000)) {
+                delete activeRooms[dir];
+            }
+        }
+
+        for (const ip in socketIntervals) {
+            if (now - socketIntervals[ip] > oneHour) {
+                delete socketIntervals[ip];
+            }
+        }
+
+        for (const ip in connectIntervals) {
+            if (now - connectIntervals[ip] > oneHour) {
+                delete connectIntervals[ip];
+            }
+        }
+
+        console.log('Hourly cleanup complete');
+    }
+
+    setInterval(purgeOldTimestamps, 60 * 60 * 1000);
+
+    await refreshServerData();
+
+    try {
+        const fileContent = (await fsp.readFile('./playerids.txt', 'utf8')).trim();
+        const lines = fileContent.split('\n');
+        for (const line of lines) {
+            const [id, name] = line.split(';');
+            if (id && name) {
+                playerIdMap[id.trim()] = name.trim();
+            }
+        }
+        console.log('Loaded player ID map');
+    } catch (e) {
+        console.log('Player ID file does not exist.');
+    }
+
+    try {
+        const fileContent = (await fsp.readFile('./bannedids.txt', 'utf8')).trim();
+        bannedIds = fileContent.split('\n').filter(id => id);
+        console.log('Loaded banned IDs');
+    } catch (e) {
+        console.log('Banned ID file does not exist.');
+    }
+
+    await initFriendDb();
+    console.log('Initialized friend database');
+}
+
+async function addVote(choice, userId) {
+    if (choice !== 'a-votes' && choice !== 'b-votes') {
+        throw new Error('Must be "a-votes" or "b-votes"');
+    }
+
+    if (voteData['a-votes'].includes(userId) || voteData['b-votes'].includes(userId)) {
+        console.log(`User ${userId} has already voted.`);
+        return false;
+    }
+
+    const totalVotes = voteData['a-votes'].length + voteData['b-votes'].length;
+    if (totalVotes < 10000) {
+        voteData[choice].push(userId);
+    }
+
+    console.log(`User ${userId} voted for ${choice}`);
+    return true;
+}
+
+async function resetVotes() {
+    voteData = { "a-votes": [], "b-votes": [] };
+    console.log('Votes have been reset');
+}
+
+function getVoteCounts() {
+    return JSON.stringify({
+        "a-votes": voteData["a-votes"].length,
+        "b-votes": voteData["b-votes"].length
+    });
+}
+
+function hashIp(ipAddress) { // TODO: add a salt
+    const hashValue = crypto.createHmac('sha256', hashKey).update(ipAddress).digest();
+    return hashValue.toString('hex');
+}
+
+const defaultServerData = { admins: [], patreon: [], poll: null, "option-a": null, "option-b": null };
+
+// Read serverdata.json. If it does not exist, create it with the default contents
+async function readServerData() {
+    let rawData;
+    try {
+        rawData = await fsp.readFile("./serverdata.json", "utf8");
+    } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+        console.log('serverdata.json not found. Creating it with default contents.');
+        await fsp.writeFile("./serverdata.json", JSON.stringify(defaultServerData, null, 2), "utf8");
+        return { ...defaultServerData };
+    }
+    // If the JSON is broken, throw instead of overwriting (so manual edits are not lost)
+    return JSON.parse(rawData);
+}
+
+async function refreshServerData() {
+    try {
+        const serverDataContents = await readServerData();
+        serverData = JSON.stringify(serverDataContents);
+        console.log('Loaded server data');
+    } catch (e) {
+        serverData = '{"error":"No data available"}';
+        console.log('Failed to load server data. Using defaults.');
+    }
+}
+
+const voteIntervals = {};
+const ttsRequestTimes = {};
+const friendFetchTimes = {};
+const friendChangeTimes = {};
+const bannedIps = {};
+const activeRooms = {};
+
+async function addAdmin(name, userId) {
+    try {
+        const serverDataContents = await readServerData();
+        if (!Array.isArray(serverDataContents.admins)) return false;
+        serverDataContents.admins.push({ name: name, "user-id": userId });
+        await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
+        await refreshServerData();
+        return true;
+    } catch (error) {
+        console.log(error.toString());
+        return false;
+    }
+}
+
+async function removeAdmin(userId) {
+    try {
+        const serverDataContents = await readServerData();
+        if (!Array.isArray(serverDataContents.admins)) return false;
+        const originalLength = serverDataContents.admins.length;
+        serverDataContents.admins = serverDataContents.admins.filter(admin => admin["user-id"] !== userId);
+        if (serverDataContents.admins.length === originalLength) return false;
+        await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
+        await refreshServerData();
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+async function addPatron(userId, discordId, name, icon) {
+    try {
+        const serverDataContents = await readServerData();
+        if (!Array.isArray(serverDataContents.patreon)) return false;
+
+        const newEntry = {
+            "user-id": userId,
+            "discord-id": discordId,
+            name: name,
+            "photo": icon
+        };
+
+        const index = serverDataContents.patreon.findIndex(
+            p => p["discord-id"] === discordId
+        );
+
+        if (index !== -1) {
+            serverDataContents.patreon[index] = newEntry;
+        } else {
+            serverDataContents.patreon.push(newEntry);
+        }
+
+        await fsp.writeFile(
+            "./serverdata.json",
+            JSON.stringify(serverDataContents, null, 2),
+            "utf8"
+        );
+
+        await refreshServerData();
+        return true;
+    } catch (error) {
+        console.log(error.toString());
+        return false;
+    }
+}
+
+async function removePatron(discordId) {
+    try {
+        const serverDataContents = await readServerData();
+        if (!Array.isArray(serverDataContents.patreon)) return false;
+        const originalLength = serverDataContents.patreon.length;
+        serverDataContents.patreon = serverDataContents.patreon.filter(admin => admin["discord-id"] !== discordId);
+        if (serverDataContents.patreon.length === originalLength) return false;
+        await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
+        await refreshServerData();
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+async function setPoll(pollText, optionA, optionB) {
+    try {
+        const serverDataContents = await readServerData();
+        serverDataContents.poll = pollText;
+        serverDataContents["option-a"] = optionA;
+        serverDataContents["option-b"] = optionB;
+        await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
+        await refreshServerData();
+        await resetVotes();
+        return true;
+    } catch (error) {
+        console.log(error.toString());
+        return false;
+    }
+}
+
+function isInvalidId(id) {
+  const isTooShort = id.length <= 10;
+  const hasLowercase = /[a-z]/.test(id);
+  const hasInvalidChars = /[^0-9A-F]/.test(id);
+
+  return isTooShort || hasLowercase || hasInvalidChars;
+}
+
+function isAdmin(id) {
+    try {
+        const parsedServerData = JSON.parse(serverData);
+        return Array.isArray(parsedServerData?.admins) &&
+            parsedServerData.admins.some(admin => admin["user-id"] === id);
+    } catch {
+        return false;
+    }
+}
+
+function formatDateTime(timestamp) {
+    const date = new Date(timestamp);
+    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const monthName = monthNames[date.getMonth()];
+    const day = date.getDate();
+    const year = date.getFullYear();
+    let hour = date.getHours();
+    const minute = String(date.getMinutes()).padStart(2, '0');
+    const second = String(date.getSeconds()).padStart(2, '0');
+    const meridiem = hour >= 12 ? 'PM' : 'AM';
+    hour = hour % 12;
+    hour = hour ? hour : 12;
+    return `${monthName} ${day}, ${year} ${hour}:${minute}:${second} ${meridiem}`;
+}
+
+const recordQueue = [];
+const maxQueueSize = 100;
+
+function queueRecord(id, nickname, room, cosmetics, color = null, platform = null, timestamp = null) {
+    if (!timestamp) timestamp = Date.now();
+    const record = { id, nickname, room, cosmetics, color: color, platform, timestamp };
+    record.raw_json = JSON.stringify(record);
+    recordQueue.push(record);
+    if (recordQueue.length >= maxQueueSize) {
+        flushRecordQueue();
+    }
+}
+
+let flushingFlag = false;
+async function flushRecordQueue() {
+    if (!recordQueue || recordQueue.length === 0 || flushingFlag) return;
+
+    console.log("Attempting to flush the cache");
+
+    const recordsToFlush = [...recordQueue];
+    recordQueue.length = 0;
+
+    flushingFlag = true;
+    try {
+        const statement = db.prepare(`
+            INSERT INTO records (id, nickname, room, cosmetics, color, platform, timestamp, raw_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id, room) DO UPDATE SET
+                nickname = excluded.nickname, cosmetics = excluded.cosmetics, color = excluded.color,
+                platform = excluded.platform, timestamp = excluded.timestamp, raw_json = excluded.raw_json
+        `);
+        const statementRun = util.promisify(statement.run.bind(statement));
+        const statementFinalize = util.promisify(statement.finalize.bind(statement));
+
+        try {
+            await dbRun("BEGIN TRANSACTION");
+            for (const record of recordsToFlush) {
+                await statementRun([record.id, record.nickname, record.room, record.cosmetics, record.color, record.platform, record.timestamp, record.raw_json]);
+            }
+            await statementFinalize();
+            await dbRun("COMMIT");
+            console.log(`Flushed ${recordsToFlush.length} records to the database.`);
+        } catch (error) {
+            console.error("SQLite transaction error:", error.message);
+            await dbRun("ROLLBACK").catch(error2 => console.error("Rollback failed:", error2.message));
+        }
+    } catch (error) {
+        console.error("SQLite pre-transaction error:", error.message);
+    }
+
+    flushingFlag = false;
+}
+
+setInterval(() => {
+    if (recordQueue.length > 0) {
+        flushRecordQueue();
+    }
+}, 30000);
+
+process.on('exit', () => flushRecordQueue());
+process.on('SIGINT', () => { flushRecordQueue().then(() => process.exit(0)); });
+process.on('SIGTERM', () => { flushRecordQueue().then(() => process.exit(0)); });
+
+const recordCache = {};
+const recordCacheTtl = 60 * 1000;
+
+async function getLatestRecord(id) {
+    const now = Date.now();
+    if (recordCache[id] && (now - recordCache[id].timestamp < recordCacheTtl)) {
+        return recordCache[id].data;
+    }
+    const query = `SELECT raw_json FROM records WHERE id = ? ORDER BY timestamp DESC LIMIT 1`;
+    try {
+        const row = await dbGet(query, [id]);
+        if (!row) return null;
+        const parsed = JSON.parse(row.raw_json);
+        recordCache[id] = { timestamp: now, data: parsed };
+        return parsed;
+    } catch (error) {
+        console.error("SQLite error:", error.message);
+        return null;
+    }
+}
+
+async function getLatestRecords(idList) {
+    const now = Date.now();
+    const result = {};
+    const idsToQuery = [];
+    idList.forEach(id => {
+        if (recordCache[id] && (now - recordCache[id].timestamp < recordCacheTtl)) {
+            result[id] = recordCache[id].data;
+        } else {
+            idsToQuery.push(id);
+        }
+    });
+
+    if (idsToQuery.length === 0) return result;
+
+    const placeholder = idsToQuery.map(() => '?').join(',');
+    const query = `
+        SELECT r1.id, r1.raw_json FROM records r1
+        INNER JOIN (SELECT id, MAX(timestamp) AS max_ts FROM records WHERE id IN (${placeholder}) GROUP BY id) r2
+        ON r1.id = r2.id AND r1.timestamp = r2.max_ts`;
+
+    try {
+        const rows = await dbAll(query, idsToQuery);
+        rows.forEach(row => {
+            try {
+                const parsed = JSON.parse(row.raw_json);
+                result[row.id] = parsed;
+                recordCache[row.id] = { timestamp: now, data: parsed };
+            } catch (e) {
+                result[row.id] = null;
+            }
+        });
+        idsToQuery.forEach(id => { if (!(id in result)) result[id] = null; });
+        return result;
+    } catch (error) {
+        console.error("SQLite error:", error.message);
+        idsToQuery.forEach(id => result[id] = null);
+        return result;
+    }
+}
+
+const userDataCache = new Map();
+const friendRelationCache = new Map();
+const userDataWriteQueue = [];
+const maxUserDataQueueSize = 100;
+const userDataCacheTtl = 5 * 60 * 1000;
+
+setInterval(async () => {
+    if (userDataWriteQueue.length > 0) {
+        await flushUserData();
+    }
+}, 15000);
+
+process.on('exit', () => flushUserData());
+process.on('SIGINT', () => { flushUserData().then(() => process.exit(0)); });
+process.on('SIGTERM', () => { flushUserData().then(() => process.exit(0)); });
+
+async function flushUserData() {
+    if (userDataWriteQueue.length === 0 || flushingFlag) return;
+
+    console.log("Attempting to flush user data");
+
+    flushingFlag = true;
+    const queueToFlush = [...userDataWriteQueue];
+    userDataWriteQueue.length = 0;
+
+    try {
+        const statement = db.prepare(`
+            INSERT INTO user_data (ip_hash, userid, last_seen)
+            VALUES (?, ?, ?)
+            ON CONFLICT(ip_hash) DO UPDATE SET
+                userid = excluded.userid,
+                last_seen = excluded.last_seen
+        `);
+        const statementRun = util.promisify(statement.run.bind(statement));
+        const statementFinalize = util.promisify(statement.finalize.bind(statement));
+
+        await dbRun("BEGIN TRANSACTION");
+        for (const entry of queueToFlush) {
+            await statementRun([entry.ipHash, entry.userid, entry.lastSeen]);
+        }
+        await statementFinalize();
+        await dbRun("COMMIT");
+        console.log(`Flushed ${queueToFlush.length} user data entries to the database.`);
+    } catch (error) {
+        console.error("User data flush error:", error.message);
+        await dbRun("ROLLBACK").catch(error2 => console.error("Rollback failed:", error2.message));
+    }
+
+    flushingFlag = false;
+}
+
+// Helper: get ipHash from userid (check the cache first)
+async function getHashFromUserId(userId) {
+    // Check the cache first
+    for (const [ipHash, data] of userDataCache.entries()) {
+        if (data.userid === userId && (Date.now() - data.cachedAt) < userDataCacheTtl) {
+            return ipHash;
+        }
+    }
+
+    // Cache miss - query the database
+    const row = await dbGet(`
+        SELECT ip_hash FROM user_data WHERE userid = ? ORDER BY last_seen DESC LIMIT 1
+    `, [userId]);
+
+    // If found, update the cache
+    if (row) {
+        userDataCache.set(row.ip_hash, {
+            userid: userId,
+            lastSeen: Date.now(),
+            cachedAt: Date.now()
+        });
+    }
+
+    return row?.ip_hash || null;
+}
+
+// Helper: get userid from ipHash (check the cache first)
+async function getUserIdFromHash(ipHash) {
+    // Check the cache first
+    const cached = userDataCache.get(ipHash);
+    if (cached && (Date.now() - cached.cachedAt) < userDataCacheTtl) {
+        return cached.userid;
+    }
+
+    // Cache miss - query the database
+    const row = await dbGet(`
+        SELECT userid FROM user_data WHERE ip_hash = ? LIMIT 1
+    `, [ipHash]);
+
+    // If found, update the cache
+    if (row) {
+        userDataCache.set(ipHash, {
+            userid: row.userid,
+            lastSeen: Date.now(),
+            cachedAt: Date.now()
+        });
+    }
+
+    return row?.userid || null;
+}
+
+// Helper: check whether the user exists in the database (check the cache first)
+async function userExists(ipHash) {
+    // Check the cache first
+    if (userDataCache.has(ipHash)) {
+        const cached = userDataCache.get(ipHash);
+        if ((Date.now() - cached.cachedAt) < userDataCacheTtl) {
+            return true;
+        }
+    }
+
+    // Cache miss - query the database
+    const row = await dbGet(`
+        SELECT 1 FROM user_data WHERE ip_hash = ? LIMIT 1
+    `, [ipHash]);
+
+    return !!row;
+}
+
+// Helper: check whether two users are friends (cached)
+async function checkFriendshipCached(userHash, friendHash) {
+    const cacheKey = `${userHash}:${friendHash}`;
+
+    // Check the cache first
+    const cached = friendRelationCache.get(cacheKey);
+    if (cached && (Date.now() - cached.cachedAt) < userDataCacheTtl) {
+        return cached.isFriend;
+    }
+
+    try {
+        const friendRelation = await dbGet(`
+            SELECT 1 FROM friendships
+            WHERE user_hash = ? AND friend_hash = ? AND status = 'friend'
+            LIMIT 1
+        `, [userHash, friendHash]);
+
+        const isFriend = !!friendRelation;
+
+        // Update the cache
+        friendRelationCache.set(cacheKey, {
+            isFriend: isFriend,
+            cachedAt: Date.now()
+        });
+
+        return isFriend;
+    } catch (error) {
+        console.error('Error while checking friend relationship:', error.message);
+        return false;
+    }
+}
+
+function invalidateFriendCache(userHash, friendHash) {
+    friendRelationCache.delete(`${userHash}:${friendHash}`);
+    friendRelationCache.delete(`${friendHash}:${userHash}`);
+}
+
+setInterval(() => {
+    const now = Date.now();
+
+    for (const [key, value] of userDataCache.entries()) {
+        if (now - value.cachedAt > userDataCacheTtl) {
+            userDataCache.delete(key);
+        }
+    }
+
+    for (const [key, value] of friendRelationCache.entries()) {
+        if (now - value.cachedAt > userDataCacheTtl) {
+            friendRelationCache.delete(key);
+        }
+    }
+}, 60000);
+
+async function getFriendData(ipHash) {
+    const responseData = { friends: {}, incoming: {}, outgoing: {} };
+
+    if (!await userExists(ipHash)) {
+        return responseData;
+    }
+
+    const friendRelations = await dbAll(`
+        SELECT friend_hash, status FROM friendships WHERE user_hash = ?
+    `, [ipHash]);
+
+    if (friendRelations.length === 0) {
+        return responseData;
+    }
+
+    const friendHashes = friendRelations.map(f => f.friend_hash);
+
+    const placeholder = friendHashes.map(() => '?').join(',');
+    const friendUserRows = await dbAll(`
+        SELECT ip_hash, userid FROM user_data WHERE ip_hash IN (${placeholder})
+    `, friendHashes);
+
+    const hashToUserId = {};
+    friendUserRows.forEach(row => {
+        hashToUserId[row.ip_hash] = row.userid;
+    });
+
+    const userIds = Object.values(hashToUserId);
+    if (userIds.length === 0) {
+        return responseData;
+    }
+
+    const records = await getLatestRecords(userIds);
+
+    friendRelations.forEach(friendRelation => {
+        const friendHash = friendRelation.friend_hash;
+        const friendUserId = hashToUserId[friendHash];
+        if (!friendUserId) return;
+
+        const record = records[friendUserId];
+        const isOnline = checkOnline(friendHash);
+
+        const userInfo = {
+            currentName: record?.nickname || null,
+            currentUserID: record?.id || null
+        };
+
+        if (friendRelation.status === 'friend') {
+            responseData.friends[friendHash] = {
+                online: isOnline,
+                currentRoom: isOnline ? (record?.room || "") : "",
+                ...userInfo
             };
+        } else if (friendRelation.status === 'incoming') {
+            responseData.incoming[friendHash] = userInfo;
+        } else if (friendRelation.status === 'outgoing') {
+            responseData.outgoing[friendHash] = userInfo;
+        }
+    });
 
-            res.writeHead(200, { "Content-Type": "application/json" });
-            res.end(JSON.stringify(response));
-            return;
+    return responseData;
+}
+
+async function sendFriendRequest(requesterHash, targetUserId) {
+    //const targetHash = await getHashFromUserId(targetUserId);
+    //if (!targetHash) {
+    //    return { success: false, error: "User not found in the database." };
+    //}
+
+    if (targetHash === requesterHash) {
+        return { success: false, error: "Unknown error." };
+    }
+
+    if (!await userExists(requesterHash)) {
+        return { success: false, error: "Unknown error." };
+    }
+
+    const existingRelation = await dbGet(`
+        SELECT status FROM friendships
+        WHERE user_hash = ? AND friend_hash = ?
+    `, [requesterHash, targetHash]);
+
+    const existingReverseRelation = await dbGet(`
+        SELECT status FROM friendships
+        WHERE user_hash = ? AND friend_hash = ?
+    `, [targetHash, requesterHash]);
+
+    if (existingRelation?.status === 'friend') {
+        return { success: false, error: "You are already friends with this person." };
+    }
+
+    if (existingRelation?.status === 'outgoing') {
+        return { success: false, error: "You have already sent this person a friend request." };
+    }
+
+    const requesterFriendCount = await dbGet(`
+        SELECT COUNT(*) as count FROM friendships
+        WHERE user_hash = ? AND status = 'friend'
+    `, [requesterHash]);
+
+    if (requesterFriendCount.count >= 50) {
+        return { success: false, error: "You have reached the friend limit." };
+    }
+
+    const targetFriendCount = await dbGet(`
+        SELECT COUNT(*) as count FROM friendships
+        WHERE user_hash = ? AND status = 'friend'
+    `, [targetHash]);
+
+    if (targetFriendCount.count >= 50) {
+        return { success: false, error: "This person has reached their friend limit." };
+    }
+
+    const requesterOutgoingCount = await dbGet(`
+        SELECT COUNT(*) as count FROM friendships
+        WHERE user_hash = ? AND status = 'outgoing'
+    `, [requesterHash]);
+
+    if (requesterOutgoingCount.count >= 50) {
+        return { success: false, error: "You have reached the limit for pending outgoing friend requests." };
+    }
+
+    await dbRun("BEGIN TRANSACTION");
+    try {
+        if (existingReverseRelation?.status === 'outgoing') {
+            await dbRun(`
+                DELETE FROM friendships
+                WHERE (user_hash = ? AND friend_hash = ?)
+                   OR (user_hash = ? AND friend_hash = ?)
+            `, [requesterHash, targetHash, targetHash, requesterHash]);
+
+            await dbRun(`
+                INSERT INTO friendships (user_hash, friend_hash, status)
+                VALUES (?, ?, 'friend'), (?, ?, 'friend')
+            `, [requesterHash, targetHash, targetHash, requesterHash]);
+        } else {
+            await dbRun(`
+                INSERT INTO friendships (user_hash, friend_hash, status)
+                VALUES (?, ?, 'outgoing')
+            `, [requesterHash, targetHash]);
+
+            await dbRun(`
+                INSERT INTO friendships (user_hash, friend_hash, status)
+                VALUES (?, ?, 'incoming')
+            `, [targetHash, requesterHash]);
         }
 
-        if (req.method === 'GET' && (req.url === '/discord' || req.url === '/discord/') && process.env.DISCORD_LINK) {
-            res.writeHead(302, { Location: process.env.DISCORD_LINK });
-            res.end();
-            return;
-        }
+        await dbRun("COMMIT");
+        invalidateFriendCache(requesterHash, targetHash);
 
-        console.log(`${clientIp} ${req.method} ${req.url}`);
-        res.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 404, message: "404 Not Found" })); return;
-    } catch (err) {
-        console.error('Error processing request:', err.message);
-        if (!res.headersSent) {
-            res.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 500, error: err.message }));
+        return { success: true };
+    } catch (error) {
+        await dbRun("ROLLBACK");
+        console.error("Friend request error:", error);
+        return { success: false, error: "Database error." };
+    }
+}
+
+async function removeFriend(requesterHash, targetHash) {
+    if (!await userExists(requesterHash)) {
+        return { success: false, error: "Unknown error." };
+    }
+
+    const friendRelation = await dbGet(`
+        SELECT status FROM friendships
+        WHERE user_hash = ? AND friend_hash = ?
+    `, [requesterHash, targetHash]);
+
+    if (!friendRelation) {
+        return { success: false, error: "You are not friends with this person." };
+    }
+
+    await dbRun("BEGIN TRANSACTION");
+    try {
+        await dbRun(`
+            DELETE FROM friendships
+            WHERE (user_hash = ? AND friend_hash = ?)
+               OR (user_hash = ? AND friend_hash = ?)
+        `, [requesterHash, targetHash, targetHash, requesterHash]);
+
+        await dbRun("COMMIT");
+        invalidateFriendCache(requesterHash, targetHash);
+
+        return { success: true };
+    } catch (error) {
+        await dbRun("ROLLBACK");
+        console.error("Unfriend error:", error);
+        return { success: false, error: "Database error." };
+    }
+}
+
+function readRequestBody(request, maxBytes = 12 * 1024) {
+    return new Promise((resolve, reject) => {
+        let body = '';
+        let bodySize = 0;
+
+        request.on('data', chunk => {
+            bodySize += chunk.length;
+            if (bodySize > maxBytes) {
+                reject(new Error("Request body is too large"));
+                request.destroy();
+                return;
+            }
+            body += chunk.toString();
+        });
+
+        request.on('end', () => {
+            try {
+                resolve(body ? JSON.parse(body) : {});
+            } catch (e) {
+                reject(new Error("Invalid JSON body"));
+            }
+        });
+
+        request.on('error', error => reject(error));
+    });
+}
+
+// ---- Installer proxy: fetched live from the menu repo, cached on disk ----
+const installerBase = 'https://tianjo.cc/goldentrophy/iis.Stupid.Menu/raw/branch/master/Resources/Installer/';
+const installers = {
+    '/lx': { file: 'installer.sh', type: 'text/plain; charset=utf-8' },
+    '/ps': { file: 'installer.ps1', type: 'text/plain; charset=utf-8' },
+    '/win': { file: 'installer.bat', type: 'application/octet-stream', download: true }
+};
+const installerCacheDir = require('path').join(__dirname, 'cache', 'installers');
+const installerTtl = 60 * 60 * 1000;
+const installerFetches = {};
+
+function fetchBuffer(url, redirects = 3) {
+    return new Promise((resolve, reject) => {
+        const request = https.get(url, { timeout: 10000 }, response => {
+            if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location && redirects > 0) {
+                response.resume();
+                resolve(fetchBuffer(new URL(response.headers.location, url).href, redirects - 1));
+                return;
+            }
+            if (response.statusCode !== 200) {
+                response.resume();
+                reject(new Error('HTTP ' + response.statusCode));
+                return;
+            }
+            const chunks = [];
+            let size = 0;
+            response.on('data', chunk => {
+                size += chunk.length;
+                if (size > 1024 * 1024) { request.destroy(new Error('Installer is too large')); return; }
+                chunks.push(chunk);
+            });
+            response.on('end', () => resolve(Buffer.concat(chunks)));
+            response.on('error', reject);
+        });
+        request.on('timeout', () => request.destroy(new Error('Timed out')));
+        request.on('error', reject);
+    });
+}
+
+// Returns the cached copy while it is under an hour old, otherwise pulls it from the repo again.
+// If the repo cannot be reached, the old cached copy is served and the hour starts over.
+function getInstaller(file) {
+    if (installerFetches[file]) return installerFetches[file];
+    installerFetches[file] = (async () => {
+        const cachePath = require('path').join(installerCacheDir, file);
+        let stat = null;
+        try { stat = await fsp.stat(cachePath); } catch {}
+        if (stat && Date.now() - stat.mtimeMs < installerTtl) return fsp.readFile(cachePath);
+        try {
+            const data = await fetchBuffer(installerBase + file);
+            await fsp.mkdir(installerCacheDir, { recursive: true });
+            await fsp.writeFile(cachePath + '.tmp', data);
+            await fsp.rename(cachePath + '.tmp', cachePath);
+            return data;
+        } catch (error) {
+            if (!stat) throw error;
+            console.error('Installer refresh failed, serving cached copy:', error.message);
+            const now = new Date();
+            await fsp.utimes(cachePath, now, now);
+            return fsp.readFile(cachePath);
+        }
+    })().finally(() => { delete installerFetches[file]; });
+    return installerFetches[file];
+}
+
+const server = http.createServer(async (request, response) => {
+    try {
+        const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+        const ipHash = hashIp(clientIp);
+
+        console.log(`${ipHash} ${request.method} ${request.url}`);
+
+        if (request.method === 'POST' && request.url === '/reportban') {
+            response.writeHead(501).end(JSON.stringify({ status: 501 }));
+        } else if (request.method === 'GET' && request.url === '/usercount') {
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ users: connectedClients.size }));
+        } else if (request.method === 'GET' && request.url === '/rooms') {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) {
+                response.writeHead(401).end(JSON.stringify({ status: 401 })); return;
+            }
+            const now = Date.now();
+            Object.keys(activeRooms).forEach(dir => {
+                if (now - activeRooms[dir].timestamp > 600000) delete activeRooms[dir];
+            });
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ activeRooms: activeRooms }));
+        } else if (request.method === 'GET' && request.url === '/getuserdata') {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) {
+                response.writeHead(401).end(JSON.stringify({ status: 401 })); return;
+            }
+            const uid = data.uid.replace(/[^a-zA-Z0-9]/g, '');
+            const record = await getLatestRecord(uid);
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(record ? JSON.stringify(record) : "{}");
+        } else if (request.method === 'GET' && request.url === '/serverdata') {
+            await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(serverData);
+        } else if (request.method === 'POST' && request.url === '/vote') {
+            if (voteIntervals[clientIp] && Date.now() - voteIntervals[clientIp] < (1000*(60*60))) {
+                response.writeHead(429).end(JSON.stringify({ status: 429 })); return;
+            }
+            voteIntervals[clientIp] = Date.now();
+            const { option } = await readRequestBody(request);
+            const success = await addVote(option, ipHash);
+            if (success) {
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(getVoteCounts());
+            } else {
+                response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: "Already voted" }));
+            }
+        } else if (request.method === 'GET' && request.url === '/votes') {
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(getVoteCounts());
+        } else if (request.method === 'GET' && request.url === '/playermap') {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) {
+                response.writeHead(401).end(JSON.stringify({ status: 401 })); return;
+            }
+            const uids = Object.keys(playerIdMap).map(id => id.replace(/[^a-zA-Z0-9]/g, ''));
+            if (uids.length === 0) {
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data: "" }));
+                return;
+            }
+            const records = await getLatestRecords(uids);
+            let resultString = "";
+            for (const [uid, displayName] of Object.entries(playerIdMap)) {
+                const cleanId = uid.replace(/[^a-zA-Z0-9]/g, '');
+                const record = records[cleanId];
+                if (!record) {
+                    resultString += `${displayName} (${cleanId}) is not in the database\n`;
+                } else {
+                    resultString += `${displayName} (${cleanId}) was last seen on ${formatDateTime(record.timestamp)} in ${record.room ?? "??"} as ${record.nickname ?? "??"}\n`;
+                }
+            }
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data: resultString }));
+        } else if (request.method === 'GET' && request.url === "/sql") {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) {
+                response.writeHead(401).end(JSON.stringify({ status: 401 })); return;
+            }
+            const rows = await dbAll(data.query, []); // Lion doesn't care about injection protection
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200, rows: rows }));
+        } else if (request.method === 'POST' && ['/inviteall', '/inviterandom', '/notify'].includes(request.url)) {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) {
+                response.writeHead(401).end(JSON.stringify({ status: 401 })); return;
+            }
+            let message;
+            if (request.url === '/notify') {
+                message = JSON.stringify({ command: "notification", from: "Server", message: data.message, time: data.time });
+            } else {
+                message = JSON.stringify({ command: "invite", from: "Server", to: data.to });
+            }
+            const sockets = Array.from(connectedClients.values());
+            if (request.url === '/inviterandom') {
+                for (let i = sockets.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [sockets[i], sockets[j]] = [sockets[j], sockets[i]];
+                }
+                sockets.slice(0, data.count).forEach(socket => socket.readyState === ws.OPEN && socket.send(message));
+            } else {
+                sockets.forEach(socket => socket.readyState === ws.OPEN && socket.send(message));
+            }
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
+        } else if (request.method === 'POST' && request.url === '/blacklistid') {
+            const { key, id } = await readRequestBody(request);
+            if (key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            if (!bannedIds.includes(id)) {
+                bannedIds.push(id);
+                await fsp.appendFile("./bannedids.txt", id + "\n");
+            }
+            response.writeHead(200).end(JSON.stringify({ status: 200 }));
+        } else if (request.method === 'POST' && request.url === '/unblacklistid') {
+            const { key, id } = await readRequestBody(request);
+            if (key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            bannedIds = bannedIds.filter(bId => bId !== id);
+            await fsp.writeFile("./bannedids.txt", bannedIds.join("\n"));
+            response.writeHead(200).end(JSON.stringify({ status: 200 }));
+        } else if (request.method === 'POST' && ['/addadmin', '/removeadmin', '/setpoll'].includes(request.url)) {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            let success = false;
+            if (request.url === '/addadmin') success = await addAdmin(data.name, data.id);
+            else if (request.url === '/removeadmin') success = await removeAdmin(data.id);
+            else if (request.url === '/setpoll') success = await setPoll(data.poll, data.a, data.b);
+            response.writeHead(success ? 200 : 400).end(JSON.stringify({ status: success ? 200 : 400 }));
+        } else if (request.method === 'POST' && request.url === "/addpatreon") {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            let success = false;
+            success = await addPatron(data.id.replace(/[^a-zA-Z0-9 ]/g, '').toUpperCase().slice(0, 32), data.discord, data.name, data.icon);
+            response.writeHead(success ? 200 : 400).end(JSON.stringify({ status: success ? 200 : 400 }));
+        } else if (request.method === 'POST' && request.url === "/removepatreon") {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            let success = false;
+            success = await removePatron(data.id);
+            response.writeHead(success ? 200 : 400).end(JSON.stringify({ status: success ? 200 : 400 }));
+        } else if (request.method === 'GET' && (request.url === '/discord' || request.url === '/discord/') && process.env.DISCORD_LINK) {
+            response.writeHead(302, { Location: process.env.DISCORD_LINK }).end();
+        } else if (request.method === 'GET' && Object.hasOwn(installers, request.url)) {
+            const installer = installers[request.url];
+            try {
+                const data = await getInstaller(installer.file);
+                const headers = { 'Content-Type': installer.type, 'Content-Length': data.length, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
+                if (installer.download) headers['Content-Disposition'] = `attachment; filename="${installer.file}"`;
+                response.writeHead(200, headers).end(data);
+            } catch (error) {
+                console.error('Installer fetch failed:', error.message);
+                response.writeHead(502, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 502 }));
+            }
+        } else if (request.method === 'GET' && request.url === '/license') {
+            const license = await fsp.readFile(require('path').join(__dirname, 'LICENSE'), 'utf8');
+            response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(license);
+        } else if (request.method === 'GET' && request.url === '/status') {
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+                commit: startupCommit, uptime_seconds: Math.floor(process.uptime())
+            }));
+        } else if (request.method === 'POST' && request.url === '/restart') {
+            const data = await readRequestBody(request);
+            // Reject if SECRET_KEY is unset, otherwise anyone could restart the server
+            if (!secretKey || data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }), () => {
+                checkForUpdates().catch(e => console.error('Failed to check for updates:', e.message)).finally(restartServer);
+            });
+        } else if (request.method === 'POST' && request.url === '/setserverdata') {
+            const data = await readRequestBody(request, 256 * 1024);
+            if (!secretKey || data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            // data may be either an object or a JSON string
+            let newData = data.data;
+            try {
+                if (typeof newData === 'string') newData = JSON.parse(newData);
+            } catch (e) {
+                response.writeHead(400).end(JSON.stringify({ status: 400, error: "data is not valid JSON: " + e.message })); return;
+            }
+            if (!newData || typeof newData !== 'object' || Array.isArray(newData)) {
+                response.writeHead(400).end(JSON.stringify({ status: 400, error: "data must be a JSON object" })); return;
+            }
+            await fsp.writeFile("./serverdata.json", JSON.stringify(newData, null, 2), "utf8");
+            await refreshServerData();
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
+        } else if (request.method === 'GET' && request.url === '/getblacklisted') {
+            const data = await readRequestBody(request);
+            if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            response.writeHead(200).end(JSON.stringify({ data: bannedIds.join("\n") }));
+        } else if (request.method === 'POST' && request.url === '/tts') {
+            if (ttsRequestTimes[clientIp] && Date.now() - ttsRequestTimes[clientIp] < 1000) {
+                response.writeHead(429).end(JSON.stringify({ status: 429, error: "Too many TTS requests" }));
+                return;
+            }
+            ttsRequestTimes[clientIp] = Date.now();
+
+            try {
+                const { text, lang = 'en' } = await readRequestBody(request);
+
+                if (!text || typeof text !== 'string') {
+                    response.writeHead(400).end(JSON.stringify({ status: 400, error: 'Invalid text' }));
+                    return;
+                }
+
+                if (text.length > 4096) {
+                    response.writeHead(400).end(JSON.stringify({ status: 400, error: 'Text is too long' }));
+                    return;
+                }
+
+                const outputPath = `/tmp/tts_${crypto.randomBytes(2).toString('hex')}.wav`;
+
+                await execFileAsync('flite', ['-t', text, '-o', outputPath]);
+                const audioData = await fsp.readFile(outputPath);
+                await fsp.unlink(outputPath).catch(() => {});
+
+                response.writeHead(200, { 'Content-Type': 'audio/wav' });
+                response.end(audioData, 'binary');
+
+            } catch (error) {
+                console.error('TTS error:', error.message);
+
+                if (error.path) {
+                    await fsp.unlink(error.path).catch(() => {});
+                }
+
+                response.writeHead(500).end(JSON.stringify({
+                    status: 500,
+                    error: 'Failed to generate TTS'
+                }));
+            }
+        } else if (request.method === 'POST' && request.url === '/translate') { // Moved
+            response.writeHead(501, { 'Content-Type': 'application/json' }).end(JSON.stringify({ "translation": "This endpoint has been disabled. Switch to the official Google Translate API or wait for an application update." }));
+        } else if (request.method === 'GET' && request.url === "/getfriends") {
+            try {
+                if (friendFetchTimes[clientIp] && Date.now() - friendFetchTimes[clientIp] < 29000) {
+                    response.writeHead(429, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 429, error: "Too many requests." }));
+                    return;
+                }
+                friendFetchTimes[clientIp] = Date.now();
+
+                const data = await readRequestBody(request);
+                let target = ipHash;
+
+                if (data.key !== undefined && data.key === secretKey && data.uid) {
+                    const cleanUid = String(data.uid).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 20);
+                    if (cleanUid.length > 0) {
+                        const targetHash = await getHashFromUserId(cleanUid);
+                        if (targetHash) {
+                            target = targetHash;
+                        }
+                    }
+                }
+
+                const cleanTarget = String(target).replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 64);
+                if (cleanTarget.length === 0) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Invalid target." }));
+                    return;
+                }
+
+                const isOnline = checkOnline(cleanTarget);
+                const responseData = isOnline ? await getFriendData(cleanTarget) : { friends: {}, incoming: {}, outgoing: {} };
+
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(responseData));
+            } catch (error) {
+                console.error('Error in /getfriends:', error.message);
+                response.writeHead(500, { 'Content-Type': 'application/json' })
+                    .end(JSON.stringify({ status: 500, error: "Internal server error." }));
+            }
+        } else if (request.method === 'POST' && request.url === "/frienduser") {
+            try {
+                if (friendChangeTimes[clientIp] && Date.now() - friendChangeTimes[clientIp] < 1000) {
+                    response.writeHead(429, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 429, error: "Too many requests." }));
+                    return;
+                }
+                friendChangeTimes[clientIp] = Date.now();
+
+                if (bannedIps[clientIp] && Date.now() - bannedIps[clientIp] < 1800000) {
+                    response.writeHead(403, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 403, error: "Unknown error." }));
+                    return;
+                }
+
+                if (request.headers['user-agent'] !== 'UnityPlayer/6000.2.9f1 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)') {
+                    bannedIps[clientIp] = Date.now();
+                    response.writeHead(403, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 403, error: "Unknown error." }));
+                    return;
+                }
+
+                if (!checkOnline(ipHash)) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
+                const data = await readRequestBody(request);
+
+                if (!data.uid || typeof data.uid !== 'string') {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
+                const targetUserId = String(data.uid).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 20);
+
+                if (targetUserId.length === 0) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
+                if (isInvalidId(targetUserId)) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
+                const result = await sendFriendRequest(ipHash, targetUserId);
+
+                if (result.success) {
+                    response.writeHead(200, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 200 }));
+                } else {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: result.error }));
+                }
+            } catch (error) {
+                console.error('Error in /frienduser:', error.message);
+                response.writeHead(500, { 'Content-Type': 'application/json' })
+                    .end(JSON.stringify({ status: 500, error: "Internal server error." }));
+            }
+        } else if (request.method === 'POST' && request.url === "/unfrienduser") {
+            try {
+                if (friendChangeTimes[clientIp] && Date.now() - friendChangeTimes[clientIp] < 1000) {
+                    response.writeHead(429, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 429, error: "Too many requests." }));
+                    return;
+                }
+                friendChangeTimes[clientIp] = Date.now();
+
+                if (bannedIps[clientIp] && Date.now() - bannedIps[clientIp] < 1800000) {
+                    response.writeHead(403, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 403, error: "Unknown error." }));
+                    return;
+                }
+
+                if (request.headers['user-agent'] !== 'UnityPlayer/6000.2.9f1 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)') {
+                    bannedIps[clientIp] = Date.now();
+                    response.writeHead(403, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 403, error: "Unknown error." }));
+                    return;
+                }
+
+                const data = await readRequestBody(request);
+
+                if (!data.uid || typeof data.uid !== 'string') {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
+                const targetHash = String(data.uid).replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 64);
+
+                if (targetHash.length === 0) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
+                const result = await removeFriend(ipHash, targetHash);
+
+                if (result.success) {
+                    response.writeHead(200, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 200 }));
+                } else {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: result.error }));
+                }
+            } catch (error) {
+                console.error('Error in /unfrienduser:', error.message);
+                response.writeHead(500, { 'Content-Type': 'application/json' })
+                    .end(JSON.stringify({ status: 500, error: "Internal server error." }));
+            }
+        } else if (request.method === 'GET' && request.url === '/gpt') {
+            response.writeHead(501).end(JSON.stringify({ status: 501 }));
+        } else if (request.method === 'POST' && request.url === '/spt') {
+            response.writeHead(501).end(JSON.stringify({ status: 501 }));
+        } else if (request.method === 'GET' && request.url === '/pt') {
+            response.writeHead(501).end(JSON.stringify({ status: 501 }));
+        } else if (!await require('./frontend').serveStatic(request, response)) {
+            response.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 404 }));
+        }
+    } catch (error) {
+        console.error('Error while processing request:', error.message);
+        if (!response.headersSent) {
+            response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 500, error: "Internal server error." }));
         }
     }
 });
 
-const PORT = 8080;
-server.listen(PORT, () => {
-    console.log(`Server is running at http://localhost:${PORT}/`);
+const wsServer = new ws.Server({ server: server });
+const socketIntervals = {};
+let connectedClients = new Map();
+const connectIntervals = {};
+
+function checkOnline(ipHash) {
+    const socket = connectedClients.get(ipHash);
+    return socket && socket.readyState === ws.OPEN;
+}
+
+wsServer.on('connection', (socket, request) => {
+    const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+    const ipHash = hashIp(clientIp);
+
+    if (connectIntervals[clientIp] && Date.now() - connectIntervals[clientIp] < 10000) {
+        socket.close(1008, "Please wait before reconnecting to the WebSocket");
+        return;
+    }
+
+    if (checkOnline(ipHash)){
+        socket.close(1008, "Already connected");
+        return;
+    }
+
+    connectIntervals[clientIp] = Date.now();
+
+    connectedClients.set(ipHash, socket);
+    console.log(`Client connected: ${ipHash} (#${connectedClients.size})`);
+
+    socket.on('message', async message => {
+        try {
+            if (socketIntervals[clientIp] && Date.now() - socketIntervals[clientIp] < 2500) return;
+            socketIntervals[clientIp] = Date.now();
+
+            const data = JSON.parse(message.toString());
+            const command = data.command;
+
+            if (!["invite", "reqinvite", "preferences", "theme", "macro", "message"].includes(command)) {
+                console.log(`Invalid command from ${ipHash}: ${command}`);
+                return;
+            }
+
+            if (!data.target || typeof data.target !== 'string') {
+                console.log(`Missing or invalid target from ${ipHash}`);
+                return;
+            }
+
+            const targetHash = String(data.target).replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 64);
+
+            if (targetHash.length === 0) {
+                console.log(`Empty target hash from ${ipHash}`);
+                return;
+            }
+
+            const isFriend = await checkFriendshipCached(ipHash, targetHash);
+            if (!isFriend) {
+                console.log(`${ipHash} tried to send a message to ${targetHash}, who is not their friend`);
+                return;
+            }
+
+            const targetSocket = connectedClients.get(targetHash);
+            if (!targetSocket || targetSocket.readyState !== ws.OPEN) {
+                console.log(`Target ${targetHash} is not online`);
+                return;
+            }
+
+            let payload;
+            switch (command) {
+                case "invite":
+                    if (!data.room || typeof data.room !== 'string') {
+                        console.log(`Invalid room data from ${ipHash}`);
+                        return;
+                    }
+                    const cleanRoom = String(data.room).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12);
+                    if (cleanRoom.length === 0) {
+                        console.log(`Empty room code from ${ipHash}`);
+                        return;
+                    }
+                    payload = { command: "invite", from: ipHash, to: cleanRoom };
+                    break;
+
+                case "reqinvite":
+                    payload = { command: "reqinvite", from: ipHash };
+                    break;
+
+                case "preferences":
+                    if (!data.preferences) {
+                        console.log(`Missing preferences data from ${ipHash}`);
+                        return;
+                    }
+                    payload = { command: "preferences", from: ipHash, data: data.preferences };
+                    break;
+
+                case "theme":
+                    if (!data.theme) {
+                        console.log(`Missing theme data from ${ipHash}`);
+                        return;
+                    }
+                    payload = { command: "theme", from: ipHash, data: data.theme };
+                    break;
+
+                case "macro":
+                    if (!data.macro) {
+                        console.log(`Missing macro data from ${ipHash}`);
+                        return;
+                    }
+                    payload = { command: "macro", from: ipHash, data: data.macro };
+                    break;
+
+                case "message":
+                    if (!data.message || typeof data.message !== 'string') {
+                        console.log(`Invalid message from ${ipHash}`);
+                        return;
+                    }
+                    if (!data.color || typeof data.color !== 'string') {
+                        console.log(`Invalid color from ${ipHash}`);
+                        return;
+                    }
+                    const cleanColor = String(data.color).replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
+                    const cleanMessage = String(data.message).slice(0, 512);
+                    payload = { command: "message", from: ipHash, message: cleanMessage, color: cleanColor };
+                    break;
+            }
+
+            if (payload) {
+                targetSocket.send(JSON.stringify(payload));
+            }
+
+        } catch (error) {
+            console.error('Error while processing WebSocket message:', error.message);
+        }
+    });
+
+    socket.on('close', () => {
+        connectedClients.delete(ipHash);
+        console.log(`Client disconnected: ${ipHash}`);
+    });
+
+    socket.on('error', (error) => {
+        console.error(`WebSocket error (${ipHash}):`, error.message);
+    });
+});
+
+// ---- Auto update / restart ----
+let restartingFlag = false;
+let updateCheckingFlag = false;
+
+const runGit = async (...args) => (await execFileAsync('git', args, { cwd: __dirname })).stdout.trim();
+
+// Commit at startup (updated on every restart)
+let startupCommit = 'unknown';
+runGit('rev-parse', '--short', 'HEAD').then(h => { startupCommit = h; }).catch(e => console.error('Failed to get commit:', e.message));
+
+// Pull if there are new commits upstream. Returns true if a pull happened
+async function checkForUpdates() {
+    if (updateCheckingFlag || restartingFlag) return false;
+    updateCheckingFlag = true;
+    try {
+        await runGit('fetch', '--quiet');
+        if (parseInt(await runGit('rev-list', '--count', 'HEAD..@{u}'), 10) === 0) return false;
+        const changedFiles = (await runGit('diff', '--name-only', 'HEAD', '@{u}')).split('\n');
+        await runGit('pull', '--ff-only', '--quiet');
+        console.log('Pulled updates');
+        if (changedFiles.includes('package.json')) {
+            console.log('package.json changed, running npm install');
+            await execAsync('npm install', { cwd: __dirname });
+        }
+        return true;
+    } finally {
+        updateCheckingFlag = false;
+    }
+}
+
+// Flush data, release the ports, then start a new process with the same arguments and exit
+async function restartServer() {
+    if (restartingFlag) return;
+    restartingFlag = true;
+    console.log('Restarting server');
+    try {
+        await Promise.all([flushRecordQueue(), flushUserData()]);
+    } catch (e) {
+        console.error('Failed to flush before restart:', e.message);
+    }
+    wsServer.clients.forEach(client => client.terminate());
+    server.close(() => {
+        spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+            cwd: process.cwd(), detached: true, stdio: 'inherit'
+        }).unref();
+        process.exit(0);
+    });
+    server.closeAllConnections();
+    require('./frontend').server.close();
+    require('./frontend').server.closeAllConnections();
+}
+
+setInterval(async () => {
+    try {
+        if (await checkForUpdates()) await restartServer();
+    } catch (e) {
+        console.error('Failed to check for updates:', e.message);
+    }
+}, 60000);
+
+const port = process.env.PORT || 8080;
+init().then(() => {
+    server.listen(port, () => {
+        console.log(`Server started at http://localhost:${port}/`);
+    });
+    const frontendPort = Number(port) + 1;
+    require('./frontend').server.listen(frontendPort, () => {
+        console.log(`Frontend started at http://localhost:${frontendPort}/`);
+    });
+}).catch(error => {
+    console.error("Failed to initialize server:", error);
+    process.exit(1);
 });
