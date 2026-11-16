@@ -65,7 +65,6 @@ db.on('profile', (sql, time) => {
     }
 });
 
-let bannedIds = [];
 let banWebhook = process.env.BANDATA_WEBHOOK_URL || ''; // Not use
 let secretKey = process.env.SECRET_KEY || '';
 let hashKey = process.env.HASH_KEY || '';
@@ -260,14 +259,6 @@ async function init() {
         console.log('Loaded player ID map');
     } catch (e) {
         console.log('Player ID file does not exist.');
-    }
-
-    try {
-        const fileContent = (await fsp.readFile('./bannedids.txt', 'utf8')).trim();
-        bannedIds = fileContent.split('\n').filter(id => id);
-        console.log('Loaded banned IDs');
-    } catch (e) {
-        console.log('Banned ID file does not exist.');
     }
 
     await initFriendDb();
@@ -1112,20 +1103,6 @@ const server = http.createServer(async (request, response) => {
                 sockets.forEach(socket => socket.readyState === ws.OPEN && socket.send(message));
             }
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
-        } else if (request.method === 'POST' && request.url === '/blacklistid') {
-            const { key, id } = await readRequestBody(request);
-            if (key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
-            if (!bannedIds.includes(id)) {
-                bannedIds.push(id);
-                await fsp.appendFile("./bannedids.txt", id + "\n");
-            }
-            response.writeHead(200).end(JSON.stringify({ status: 200 }));
-        } else if (request.method === 'POST' && request.url === '/unblacklistid') {
-            const { key, id } = await readRequestBody(request);
-            if (key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
-            bannedIds = bannedIds.filter(bId => bId !== id);
-            await fsp.writeFile("./bannedids.txt", bannedIds.join("\n"));
-            response.writeHead(200).end(JSON.stringify({ status: 200 }));
         } else if (request.method === 'POST' && request.url === '/setpoll') {
             const data = await readRequestBody(request);
             if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
@@ -1186,10 +1163,6 @@ const server = http.createServer(async (request, response) => {
             await fsp.writeFile("./serverdata.json", JSON.stringify(newData, null, 2), "utf8");
             await refreshServerData();
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
-        } else if (request.method === 'GET' && request.url === '/getblacklisted') {
-            const data = await readRequestBody(request);
-            if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
-            response.writeHead(200).end(JSON.stringify({ data: bannedIds.join("\n") }));
         } else if (request.method === 'POST' && request.url === '/tts') {
             if (ttsRequestTimes[clientIp] && Date.now() - ttsRequestTimes[clientIp] < 1000) {
                 response.writeHead(429).end(JSON.stringify({ status: 429, error: "Too many TTS requests" }));

@@ -7,6 +7,5 @@ node_modules/
 votes.json
 serverdata.json
 playerids.txt
-bannedids.txt
 package-lock.json
 cache/
