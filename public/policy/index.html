@@ -60,6 +60,15 @@
 <li>Earlier versions of the backend also collected menu telemetry and room synchronization data (room code, region, game mode, player count, display name, user ID, cosmetics, color, platform and a timestamp). That collection has been removed and no new data of this kind is received. Records collected earlier may still be stored (see section 3).</li>
 </ul>
 
+<h3>1.6 ConsoleU</h3>
+<ul>
+<li>The menu loads ConsoleU (Console), a separate service operated at <code>gtconsole.space</code>, whenever it starts in game. It is used for administration, announcements and moderation. The loader is open source at <a href="https://tianjo.cc/Console/Client" rel="noopener noreferrer">tianjo.cc/Console/Client</a>.</li>
+<li>On load, the menu asks <code>gtconsole.space</code> for a signed manifest, sending the project ID built into the menu, the platform (<code>pc</code>) and the loader version. Like any web request, this exposes your IP address to that server.</li>
+<li>The menu then downloads the ConsoleU runtime, checks its size and SHA-256 against the manifest, and checks the manifest's signature against a public key built into the menu. Anything that fails a check is not loaded. The last verified runtime is cached in <code>%LocalAppData%ConsoleU</code> and used when you are offline.</li>
+<li>The verified runtime is loaded into the game process and runs there, so it is code that runs on your computer, separate from the menu itself. Through it, administrators can show announcements, turn mods on or off, disable the menu, and give cosmetics. ConsoleU checks permissions for admin features.</li>
+<li>This policy covers the backend at <code>iidk.online</code>. It does not describe what the ConsoleU runtime or <code>gtconsole.space</code> collects or stores, which is up to that service.</li>
+</ul>
+
 <h2>2. How we use the data</h2>
 <ul>
 <li>To operate the menu: friend system, invites, polls and text to speech.</li>
@@ -78,6 +87,7 @@
 <h2>4. Third parties</h2>
 <ul>
 <li>Cloudflare may process requests to the backend and passes on your IP address.</li>
+<li>ConsoleU (<code>gtconsole.space</code>) receives the requests described in section 1.6 and runs its own runtime in the game, as covered there.</li>
 <li>The menu itself may contact third-party services directly, such as oai.endpoints.kepler.ai.cloud.ovh.net (AI Assistant, when enabled) and lazypy.ro (text to speech voices). Their policies apply to those requests; the backend does not forward your data to them.</li>
 </ul>
 
