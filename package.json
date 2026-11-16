@@ -1,7 +1,7 @@
 {
-  "name": "keisanki",
+  "name": "iidk.online",
   "version": "1.0.0",
-  "description": "Keisanki (calculator)",
+  "description": "Backend and website for ii's Stupid Menu",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
