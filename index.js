@@ -3,7 +3,7 @@
 I apologize to future developers.
 
 Copyright (C) 2026  Goldentrophy Software
-https://github.com/QubitGT/Keisanki
+https://tianjo.cc/goldentrophy/iidk.online
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
