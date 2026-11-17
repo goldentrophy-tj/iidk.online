@@ -121,7 +121,7 @@ footer p { max-width: 46rem; }
 .panels [role="tabpanel"][hidden] { display: block; visibility: hidden; }
 .panels p { margin: 0 0 1rem; color: var(--muted); }
 .panels p code { color: var(--text); }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .35rem; margin: 0 .75rem .75rem; background: var(--bg); border-radius: 12px; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: .25rem; padding: .35rem; margin: 0 .75rem .75rem; background: var(--bg); border-radius: 12px; }
 .tabs button {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   padding: .7rem .5rem; border: 0; border-radius: 9px; background: transparent;

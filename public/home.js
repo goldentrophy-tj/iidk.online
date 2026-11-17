@@ -44,4 +44,24 @@
             button.timer = setTimeout(() => { label.textContent = 'Click to copy'; }, 2000);
         });
     });
+
+    // Point the Manual button at the newest release's DLL. The default link opens the releases page.
+    const dll = document.getElementById('dll-link');
+    const KEY = 'iisDllUrl1';
+    const TTL = 60 * 60 * 1000;
+    if (dll) {
+        try {
+            const cached = JSON.parse(localStorage.getItem(KEY));
+            if (cached && Date.now() - cached.time < TTL) { dll.href = cached.url; return; }
+        } catch {}
+        fetch('https://tianjo.cc/api/v1/repos/goldentrophy/iis.Stupid.Menu/releases/latest', { headers: { Accept: 'application/json' } })
+            .then(r => (r.ok ? r.json() : Promise.reject()))
+            .then(release => {
+                const asset = (release.assets || []).find(a => /.dll$/i.test(a.name));
+                if (!asset || !asset.browser_download_url.startsWith('https://tianjo.cc/')) return;
+                dll.href = asset.browser_download_url;
+                try { localStorage.setItem(KEY, JSON.stringify({ time: Date.now(), url: asset.browser_download_url })); } catch {}
+            })
+            .catch(() => {});
+    }
 })();
