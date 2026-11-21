@@ -40,6 +40,7 @@
 <h3>1.1 Friend system</h3>
 <ul>
 <li>A keyed hash (HMAC-SHA256) of your IP address. Your raw IP address is never written to disk.</li>
+<li>While connected, the menu reports your Gorilla Tag user ID, your display name and the code of the room you are in. This lets friends see your name and room, and lets people send you friend requests by user ID. The room code is kept in memory only and is deleted when you disconnect or leave the room. Your IP hash, user ID and display name are stored in the database so your friends list can show names while you are offline.</li>
 <li>Pairs of IP hashes together with the relationship status (friend, outgoing request, incoming request) and the time it was created.</li>
 <li>While connected, a live connection is kept to deliver invites, preferences, themes, macros and messages between friends. Messages are relayed and not stored.</li>
 </ul>
@@ -81,6 +82,7 @@
 <h2>3. Retention</h2>
 <ul>
 <li>Friend relationships are deleted after 30 days.</li>
+<li>The stored IP hash, user ID and display name (section 1.1) are kept until they are removed by an administrator or on request.</li>
 <li>Poll votes, and user and player records collected by earlier versions (section 1.5), are kept until they are removed by an administrator or on request.</li>
 </ul>
 

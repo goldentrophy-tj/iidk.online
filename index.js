@@ -87,6 +87,9 @@ async function initFriendDb() {
         CREATE INDEX IF NOT EXISTS idx_userid ON user_data(userid)
     `);
 
+    // Added after the first release. The error is expected when the column already exists
+    await dbRun('ALTER TABLE user_data ADD COLUMN nickname TEXT').catch(() => {});
+
     // Create records at startup, because without it every cache flush crashes
     await dbRun(`
         CREATE TABLE IF NOT EXISTS records (
@@ -577,18 +580,19 @@ async function flushUserData() {
 
     try {
         const statement = db.prepare(`
-            INSERT INTO user_data (ip_hash, userid, last_seen)
-            VALUES (?, ?, ?)
+            INSERT INTO user_data (ip_hash, userid, last_seen, nickname)
+            VALUES (?, ?, ?, ?)
             ON CONFLICT(ip_hash) DO UPDATE SET
                 userid = excluded.userid,
-                last_seen = excluded.last_seen
+                last_seen = excluded.last_seen,
+                nickname = excluded.nickname
         `);
         const statementRun = util.promisify(statement.run.bind(statement));
         const statementFinalize = util.promisify(statement.finalize.bind(statement));
 
         await dbRun("BEGIN TRANSACTION");
         for (const entry of queueToFlush) {
-            await statementRun([entry.ipHash, entry.userid, entry.lastSeen]);
+            await statementRun([entry.ipHash, entry.userid, entry.lastSeen, entry.nickname]);
         }
         await statementFinalize();
         await dbRun("COMMIT");
@@ -723,6 +727,29 @@ setInterval(() => {
     }
 }, 60000);
 
+// What each connected client last reported: its user ID, display name and room code. Memory only,
+// dropped when the socket closes. The user ID and name are also kept in user_data for the friend list.
+const presence = new Map();
+
+function cleanPresence(data) {
+    const userid = String(data.userid ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 20);
+    if (!userid || isInvalidId(userid)) return null;
+    const name = String(data.name ?? '').replace(/\p{Cc}/gu, '').trim().slice(0, 32);
+    const room = String(data.room ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12);
+    return { userid, name, room };
+}
+
+function setPresence(ipHash, report) {
+    const previous = presence.get(ipHash);
+    presence.set(ipHash, report);
+    if (previous && previous.userid === report.userid && previous.name === report.name) return;
+
+    const now = Date.now();
+    userDataCache.set(ipHash, { userid: report.userid, lastSeen: now, cachedAt: now });
+    userDataWriteQueue.push({ ipHash, userid: report.userid, lastSeen: now, nickname: report.name });
+    if (userDataWriteQueue.length >= maxUserDataQueueSize) flushUserData();
+}
+
 async function getFriendData(ipHash) {
     const responseData = { friends: {}, incoming: {}, outgoing: {} };
 
@@ -742,38 +769,31 @@ async function getFriendData(ipHash) {
 
     const placeholder = friendHashes.map(() => '?').join(',');
     const friendUserRows = await dbAll(`
-        SELECT ip_hash, userid FROM user_data WHERE ip_hash IN (${placeholder})
+        SELECT ip_hash, userid, nickname FROM user_data WHERE ip_hash IN (${placeholder})
     `, friendHashes);
 
-    const hashToUserId = {};
+    const hashToUser = {};
     friendUserRows.forEach(row => {
-        hashToUserId[row.ip_hash] = row.userid;
+        hashToUser[row.ip_hash] = row;
     });
-
-    const userIds = Object.values(hashToUserId);
-    if (userIds.length === 0) {
-        return responseData;
-    }
-
-    const records = await getLatestRecords(userIds);
 
     friendRelations.forEach(friendRelation => {
         const friendHash = friendRelation.friend_hash;
-        const friendUserId = hashToUserId[friendHash];
-        if (!friendUserId) return;
+        const friendRow = hashToUser[friendHash];
+        if (!friendRow) return;
 
-        const record = records[friendUserId];
-        const isOnline = checkOnline(friendHash);
+        const isOnline = !!checkOnline(friendHash);
+        const live = isOnline ? presence.get(friendHash) : null;
 
         const userInfo = {
-            currentName: record?.nickname || null,
-            currentUserID: record?.id || null
+            currentName: live?.name || friendRow.nickname || null,
+            currentUserID: friendRow.userid
         };
 
         if (friendRelation.status === 'friend') {
             responseData.friends[friendHash] = {
                 online: isOnline,
-                currentRoom: isOnline ? (record?.room || "") : "",
+                currentRoom: live?.room || "",
                 ...userInfo
             };
         } else if (friendRelation.status === 'incoming') {
@@ -1414,6 +1434,13 @@ wsServer.on('connection', (socket, request) => {
             const data = JSON.parse(message.toString());
             const command = data.command;
 
+            if (command === "presence") {
+                const report = cleanPresence(data);
+                if (report) setPresence(ipHash, report);
+                else console.log(`Invalid presence data from ${ipHash}`);
+                return;
+            }
+
             if (!["invite", "reqinvite", "preferences", "theme", "macro", "message"].includes(command)) {
                 console.log(`Invalid command from ${ipHash}: ${command}`);
                 return;
@@ -1512,6 +1539,7 @@ wsServer.on('connection', (socket, request) => {
 
     socket.on('close', () => {
         connectedClients.delete(ipHash);
+        presence.delete(ipHash);
         console.log(`Client disconnected: ${ipHash}`);
     });
 
