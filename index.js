@@ -243,6 +243,10 @@ async function init() {
             }
         }
 
+        for (const hash in userIdLocks) {
+            if (now - userIdLocks[hash].timestamp > userIdLockTimeout) delete userIdLocks[hash];
+        }
+
         console.log('Hourly cleanup complete');
     }
 
@@ -739,15 +743,28 @@ function cleanPresence(data) {
     return { userid, name, room };
 }
 
+// A connection (IP hash) keeps the user ID it first reported for an hour, and cannot take an ID
+// that another connected client is using. Returns false when the report is refused.
+const userIdLocks = {};
+const userIdLockTimeout = 60 * 60 * 1000;
+
 function setPresence(ipHash, report) {
+    const lock = userIdLocks[ipHash];
+    if (lock && Date.now() - lock.timestamp < userIdLockTimeout && lock.userid !== report.userid) return false;
+    for (const [otherHash, other] of presence) {
+        if (otherHash !== ipHash && other.userid === report.userid && checkOnline(otherHash)) return false;
+    }
+    userIdLocks[ipHash] = { userid: report.userid, timestamp: Date.now() };
+
     const previous = presence.get(ipHash);
     presence.set(ipHash, report);
-    if (previous && previous.userid === report.userid && previous.name === report.name) return;
+    if (previous && previous.userid === report.userid && previous.name === report.name) return true;
 
     const now = Date.now();
     userDataCache.set(ipHash, { userid: report.userid, lastSeen: now, cachedAt: now });
     userDataWriteQueue.push({ ipHash, userid: report.userid, lastSeen: now, nickname: report.name });
     if (userDataWriteQueue.length >= maxUserDataQueueSize) flushUserData();
+    return true;
 }
 
 async function getFriendData(ipHash) {
@@ -1436,8 +1453,7 @@ wsServer.on('connection', (socket, request) => {
 
             if (command === "presence") {
                 const report = cleanPresence(data);
-                if (report) setPresence(ipHash, report);
-                else console.log(`Invalid presence data from ${ipHash}`);
+                if (!report || !setPresence(ipHash, report)) console.log(`Refused presence from ${ipHash}`);
                 return;
             }
 
