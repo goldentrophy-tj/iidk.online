@@ -6,6 +6,7 @@ node_modules/
 *.db
 votes.json
 serverdata.json
+reportdata.json
 playerids.txt
 package-lock.json
 cache/

@@ -1075,6 +1075,29 @@ const server = http.createServer(async (request, response) => {
         } else if (request.method === 'GET' && request.url === '/serverdata') {
             await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(serverData);
+        } else if (request.method === 'GET' && request.url === '/reportdata') {
+            // Players the menu should report on sight: { "report": { "<user id>": { "known-as", "reason", "ButtonType", "actor" } } }
+            let reports = '{"report":{}}';
+            try {
+                reports = JSON.stringify(JSON.parse(await fsp.readFile('./reportdata.json', 'utf8')));
+            } catch (e) {
+                if (e.code !== 'ENOENT') console.error('reportdata.json is invalid:', e.message);
+            }
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(reports);
+        } else if (request.method === 'POST' && request.url === '/setreportdata') {
+            const data = await readRequestBody(request, 256 * 1024);
+            if (!secretKey || data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
+            let newData = data.data;
+            try {
+                if (typeof newData === 'string') newData = JSON.parse(newData);
+            } catch (e) {
+                response.writeHead(400).end(JSON.stringify({ status: 400, error: "data is not valid JSON: " + e.message })); return;
+            }
+            if (!newData || typeof newData.report !== 'object' || newData.report === null || Array.isArray(newData.report)) {
+                response.writeHead(400).end(JSON.stringify({ status: 400, error: 'data must be an object with a "report" object' })); return;
+            }
+            await fsp.writeFile('./reportdata.json', JSON.stringify(newData, null, 2), 'utf8');
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
         } else if (request.method === 'POST' && request.url === '/vote') {
             if (voteIntervals[clientIp] && Date.now() - voteIntervals[clientIp] < (1000*(60*60))) {
                 response.writeHead(429).end(JSON.stringify({ status: 429 })); return;
