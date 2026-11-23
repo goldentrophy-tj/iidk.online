@@ -119,6 +119,9 @@ async function initFriendDb() {
         CREATE INDEX IF NOT EXISTS idx_friend_lookup ON friendships(friend_hash, status)
     `);
 
+    // The user ID a pending request was sent to. The error is expected when the column already exists
+    await dbRun('ALTER TABLE friendships ADD COLUMN target_userid TEXT').catch(() => {});
+
     // Delete old friend data
     const oneMonthAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
 
@@ -775,7 +778,7 @@ async function getFriendData(ipHash) {
     }
 
     const friendRelations = await dbAll(`
-        SELECT friend_hash, status FROM friendships WHERE user_hash = ?
+        SELECT friend_hash, status, target_userid FROM friendships WHERE user_hash = ?
     `, [ipHash]);
 
     if (friendRelations.length === 0) {
@@ -797,6 +800,15 @@ async function getFriendData(ipHash) {
     friendRelations.forEach(friendRelation => {
         const friendHash = friendRelation.friend_hash;
         const friendRow = hashToUser[friendHash];
+
+        // Outgoing requests show only the ID that was typed, never the name, and exist whether or not
+        // that ID belongs to a menu user, so the list cannot be used to find out.
+        if (friendRelation.status === 'outgoing') {
+            const userid = friendRelation.target_userid || friendRow?.userid;
+            if (userid) responseData.outgoing[friendHash] = { currentName: null, currentUserID: userid };
+            return;
+        }
+
         if (!friendRow) return;
 
         const isOnline = !!checkOnline(friendHash);
@@ -815,26 +827,30 @@ async function getFriendData(ipHash) {
             };
         } else if (friendRelation.status === 'incoming') {
             responseData.incoming[friendHash] = userInfo;
-        } else if (friendRelation.status === 'outgoing') {
-            responseData.outgoing[friendHash] = userInfo;
         }
     });
 
     return responseData;
 }
 
-async function sendFriendRequest(requesterHash, targetUserId) {
-    //const targetHash = await getHashFromUserId(targetUserId);
-    //if (!targetHash) {
-    //    return { success: false, error: "User not found in the database." };
-    //}
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-    if (targetHash === requesterHash) {
+function placeholderHash(userId) {
+    return crypto.createHmac('sha256', hashKey).update('placeholder:' + userId).digest('hex');
+}
+
+// The result must not reveal whether the target uses the menu. An unknown ID gets a pending request
+// to a placeholder hash nobody owns, and every target-side refusal (limit, own ID) reports success.
+async function sendFriendRequest(requesterHash, targetUserId) {
+    if (!await userExists(requesterHash)) {
         return { success: false, error: "Unknown error." };
     }
 
-    if (!await userExists(requesterHash)) {
-        return { success: false, error: "Unknown error." };
+    const realHash = await getHashFromUserId(targetUserId);
+    const targetHash = realHash || placeholderHash(targetUserId);
+
+    if (targetHash === requesterHash) {
+        return { success: true };
     }
 
     const existingRelation = await dbGet(`
@@ -869,8 +885,8 @@ async function sendFriendRequest(requesterHash, targetUserId) {
         WHERE user_hash = ? AND status = 'friend'
     `, [targetHash]);
 
-    if (targetFriendCount.count >= 50) {
-        return { success: false, error: "This person has reached their friend limit." };
+    if (realHash && targetFriendCount.count >= 50) {
+        return { success: true };
     }
 
     const requesterOutgoingCount = await dbGet(`
@@ -884,6 +900,13 @@ async function sendFriendRequest(requesterHash, targetUserId) {
 
     await dbRun("BEGIN TRANSACTION");
     try {
+        if (realHash) {
+            // A request to an ID that was unknown earlier is replaced by the real one
+            await dbRun(`
+                DELETE FROM friendships WHERE user_hash = ? AND friend_hash = ? AND status = 'outgoing'
+            `, [requesterHash, placeholderHash(targetUserId)]);
+        }
+
         if (existingReverseRelation?.status === 'outgoing') {
             await dbRun(`
                 DELETE FROM friendships
@@ -897,14 +920,16 @@ async function sendFriendRequest(requesterHash, targetUserId) {
             `, [requesterHash, targetHash, targetHash, requesterHash]);
         } else {
             await dbRun(`
-                INSERT INTO friendships (user_hash, friend_hash, status)
-                VALUES (?, ?, 'outgoing')
-            `, [requesterHash, targetHash]);
+                INSERT INTO friendships (user_hash, friend_hash, status, target_userid)
+                VALUES (?, ?, 'outgoing', ?)
+            `, [requesterHash, targetHash, targetUserId]);
 
-            await dbRun(`
-                INSERT INTO friendships (user_hash, friend_hash, status)
-                VALUES (?, ?, 'incoming')
-            `, [targetHash, requesterHash]);
+            if (realHash) {
+                await dbRun(`
+                    INSERT INTO friendships (user_hash, friend_hash, status)
+                    VALUES (?, ?, 'incoming')
+                `, [targetHash, requesterHash]);
+            }
         }
 
         await dbRun("COMMIT");
@@ -1326,7 +1351,8 @@ const server = http.createServer(async (request, response) => {
                     return;
                 }
 
-                if (!checkOnline(ipHash)) {
+                // Only a connected client that has reported its presence, which the menu does on connect
+                if (!checkOnline(ipHash) || !presence.has(ipHash)) {
                     response.writeHead(400, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 400, error: "Unknown error." }));
                     return;
@@ -1354,7 +1380,10 @@ const server = http.createServer(async (request, response) => {
                     return;
                 }
 
+                // Same response time whether or not the target exists
+                const started = Date.now();
                 const result = await sendFriendRequest(ipHash, targetUserId);
+                await sleep(Math.max(0, 300 + Math.random() * 150 - (Date.now() - started)));
 
                 if (result.success) {
                     response.writeHead(200, { 'Content-Type': 'application/json' })
