@@ -74,6 +74,11 @@ let playerIdMap = {};
 
 const voteFilePath = './votes.json';
 
+const bannedUrls = [
+    "anotheraxiom.site", "anotheraxiem.site", "wadawdawdaw.click", "seralyth.lol",
+    "sentinelhook.lol", "95.217.1.57", "israelauth.site", "api.anotheraxion.com"
+];
+
 async function initFriendDb() {
     await dbRun(`
         CREATE TABLE IF NOT EXISTS user_data (
@@ -1119,6 +1124,11 @@ const server = http.createServer(async (request, response) => {
         } else if (request.method === 'GET' && request.url === '/serverdata') {
             await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(serverData);
+        } else if (request.method === 'GET' && request.url === '/bannedurls') {
+            // The menu blocks requests to these hosts (and their subdomains): { "banned": { "<host>": "<reason>" } }
+            const banned = {};
+            for (const host of bannedUrls) banned[host] = "Known malicious domain";
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ banned }));
         } else if (request.method === 'GET' && request.url === '/reportdata') {
             // Players the menu should report on sight: { "report": { "<user id>": { "known-as", "reason", "ButtonType", "actor" } } }
             let reports = '{"report":{}}';
