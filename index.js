@@ -311,6 +311,7 @@ function hashIp(ipAddress) { // TODO: add a salt
     return hashValue.toString('hex');
 }
 
+const PATRON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const defaultServerData = { patreon: [], poll: null, "option-a": null, "option-b": null };
 
 // Read serverdata.json. If it does not exist, create it with the default contents
@@ -331,6 +332,14 @@ async function readServerData() {
 async function refreshServerData() {
     try {
         const serverDataContents = await readServerData();
+        if (Array.isArray(serverDataContents.patreon)) {
+            // Drop expired patron links; entries without "expires" (legacy) never expire
+            const live = serverDataContents.patreon.filter(p => !p.expires || p.expires > Date.now());
+            if (live.length !== serverDataContents.patreon.length) {
+                serverDataContents.patreon = live;
+                await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
+            }
+        }
         serverData = JSON.stringify(serverDataContents);
         console.log('Loaded server data');
     } catch (e) {
@@ -355,7 +364,8 @@ async function addPatron(userId, discordId, name, icon) {
             "user-id": userId,
             "discord-id": discordId,
             name: name,
-            "photo": icon
+            "photo": icon,
+            expires: Date.now() + PATRON_TTL_MS
         };
 
         const index = serverDataContents.patreon.findIndex(
@@ -375,7 +385,7 @@ async function addPatron(userId, discordId, name, icon) {
         );
 
         await refreshServerData();
-        return true;
+        return newEntry.expires;
     } catch (error) {
         console.log(error.toString());
         return false;
@@ -1197,8 +1207,9 @@ const server = http.createServer(async (request, response) => {
             const data = await readRequestBody(request);
             if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
             let success = false;
-            success = await addPatron(data.id.replace(/[^a-zA-Z0-9 ]/g, '').toUpperCase().slice(0, 32), data.discord, data.name, data.icon);
-            response.writeHead(success ? 200 : 400).end(JSON.stringify({ status: success ? 200 : 400 }));
+            const expires = await addPatron(data.id.replace(/[^a-zA-Z0-9 ]/g, '').toUpperCase().slice(0, 32), data.discord, data.name, data.icon);
+            success = !!expires;
+            response.writeHead(success ? 200 : 400).end(JSON.stringify({ status: success ? 200 : 400, expires }));
         } else if (request.method === 'POST' && request.url === "/removepatreon") {
             const data = await readRequestBody(request);
             if (data.key !== secretKey) { response.writeHead(401).end(JSON.stringify({ status: 401 })); return; }
