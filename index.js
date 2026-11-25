@@ -312,6 +312,13 @@ function hashIp(ipAddress) { // TODO: add a salt
 }
 
 const PATRON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// Tier name (sent by the Discord bot) -> menu color; unknown tiers get no color (menu falls back to white)
+const PATRON_COLORS = {
+    "The King": "#9819ed",
+    "The Cooler Supporter": "#ffde90",
+    "Supporter": "#ffcc4d",
+    "Donor": "#c4c9c8"
+};
 const defaultServerData = { patreon: [], poll: null, "option-a": null, "option-b": null };
 
 // Read serverdata.json. If it does not exist, create it with the default contents
@@ -364,6 +371,8 @@ async function addPatron(userId, discordId, name, icon) {
             "user-id": userId,
             "discord-id": discordId,
             name: name,
+            tier: name,
+            color: PATRON_COLORS[name],
             "photo": icon,
             expires: Date.now() + PATRON_TTL_MS
         };
