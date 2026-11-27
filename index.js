@@ -1124,6 +1124,8 @@ const server = http.createServer(async (request, response) => {
         } else if (request.method === 'GET' && request.url === '/serverdata') {
             await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(serverData);
+        } else if (request.method === 'GET' && request.url === '/banappeals') {
+            response.writeHead(302, { 'Location': 'https://discord.gg/8j2JhSHsJD' }).end();
         } else if (request.method === 'GET' && request.url === '/bannedurls') {
             // The menu blocks requests to these hosts (and their subdomains): { "banned": { "<host>": "<reason>" } }
             const banned = {};
