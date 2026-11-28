@@ -1,0 +1,209 @@
+/*
+
+Copyright (C) 2026  Goldentrophy Software
+https://tianjo.cc/goldentrophy/iidk.online
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+// Anonymous menu usage telemetry: validated ingest, daily aggregate storage and the queries behind the admin dashboard.
+// Nothing here stores IP addresses, user IDs, display names or room codes. Installs are a random ID that is HMAC'd before storage.
+const crypto = require('crypto');
+
+const RETENTION_DAYS = 180;
+const MAX_BODY_BYTES = 16 * 1024;
+const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 12 }; // per client, per hour (the menu sends about 6 per hour)
+
+const STORES = new Set(['steam', 'quest', 'unknown']);
+const MODES = new Set(['pc', 'vr', 'unknown']);
+const UPDATE_EVENTS = new Set(['started', 'completed', 'failed']);
+const PERF_BUCKETS = ['lt30', 'mid', 'gt60'];
+
+const today = () => new Date().toISOString().slice(0, 10);
+const daysAgo = days => new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+
+// Free text is restricted to a safe alphabet so nothing odd ends up in the database or the dashboard
+function clean(value, max) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length >= 1 && trimmed.length <= max && /^[A-Za-z0-9_ .:+()/\-]+$/.test(trimmed) ? trimmed : null;
+}
+
+function count(value, max) {
+    return Number.isInteger(value) && value >= 1 && value <= max ? value : null;
+}
+
+function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
+    const hits = new Map(); // ip -> timestamps
+
+    async function init() {
+        await dbRun(`CREATE TABLE IF NOT EXISTS tel_installs (
+            day TEXT NOT NULL, install TEXT NOT NULL, version TEXT, game_version TEXT, store TEXT, mode TEXT,
+            PRIMARY KEY (day, install))`);
+        await dbRun(`CREATE TABLE IF NOT EXISTS tel_counts (
+            day TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, game_version TEXT NOT NULL, n INTEGER NOT NULL,
+            PRIMARY KEY (day, kind, key, version, game_version))`);
+        await dbRun('CREATE INDEX IF NOT EXISTS tel_counts_kind_day ON tel_counts (kind, day)');
+        await purgeOld();
+        setInterval(() => purgeOld().catch(e => console.error('Telemetry purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
+        setInterval(pruneHits, 10 * 60 * 1000).unref();
+    }
+
+    async function purgeOld() {
+        const cutoff = daysAgo(RETENTION_DAYS);
+        await dbRun('DELETE FROM tel_installs WHERE day < ?', [cutoff]);
+        await dbRun('DELETE FROM tel_counts WHERE day < ?', [cutoff]);
+    }
+
+    function pruneHits() {
+        const now = Date.now();
+        for (const [ip, list] of hits) {
+            const fresh = list.filter(t => now - t < RATE_LIMIT.windowMs);
+            if (fresh.length) hits.set(ip, fresh); else hits.delete(ip);
+        }
+    }
+
+    // Returns true if this client may send another report
+    function allow(clientKey) {
+        const now = Date.now();
+        const list = (hits.get(clientKey) || []).filter(t => now - t < RATE_LIMIT.windowMs);
+        if (list.length >= RATE_LIMIT.max) { hits.set(clientKey, list); return false; }
+        list.push(now);
+        hits.set(clientKey, list);
+        return true;
+    }
+
+    // Turns an untrusted request body into a clean report, or null if it does not match the schema
+    function validate(body) {
+        if (!body || typeof body !== 'object' || body.v !== 1) return null;
+        if (typeof body.install !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(body.install)) return null;
+
+        const version = clean(body.version, 24);
+        const gameVersion = clean(body.gameVersion, 24);
+        if (!version || !gameVersion) return null;
+
+        const report = {
+            install: crypto.createHmac('sha256', hashKey || 'telemetry').update('tel:' + body.install).digest('hex').slice(0, 32),
+            version,
+            gameVersion,
+            store: STORES.has(body.store) ? body.store : 'unknown',
+            mode: MODES.has(body.mode) ? body.mode : 'unknown',
+            counts: [] // { kind, key, n }
+        };
+
+        const list = (value, max) => Array.isArray(value) ? value.slice(0, max) : [];
+
+        for (const e of list(body.errors, 50)) {
+            const key = clean(e && e.key, 80), n = count(e && e.n, 100000);
+            if (key && n) report.counts.push({ kind: 'error', key, n });
+        }
+        for (const m of list(body.modules, 100)) {
+            const key = clean(m && m.name, 64), n = count(m && m.n, 100000);
+            if (key && n) report.counts.push({ kind: 'module', key, n });
+        }
+        for (const p of list(body.patches, 50)) {
+            const key = clean(p && p.name, 80), n = count(p && p.n, 1000);
+            if (key && n) report.counts.push({ kind: 'patch', key, n });
+        }
+        // Baselines the crash analysis compares against: which modules were on, and which remote events were seen
+        for (const name of new Set(list(body.active, 200).map(a => clean(a, 64)).filter(Boolean)))
+            report.counts.push({ kind: 'active', key: name, n: 1 });
+        for (const e of list(body.events, 40)) {
+            const key = clean(e && e.name, 64), n = count(e && e.n, 10000000);
+            if (key && n) report.counts.push({ kind: 'event', key, n });
+        }
+        report.counts.push({ kind: 'meta', key: 'reports', n: 1 });
+        for (const u of list(body.updates, 10)) {
+            if (!u || !UPDATE_EVENTS.has(u.event)) continue;
+            report.counts.push({ kind: 'update', key: u.event, n: 1 });
+            const step = clean(u.step, 40);
+            if (u.event === 'failed' && step) report.counts.push({ kind: 'update_fail', key: step, n: 1 });
+        }
+        if (body.perf && typeof body.perf === 'object') {
+            for (const state of ['open', 'closed']) {
+                const buckets = body.perf[state];
+                if (!Array.isArray(buckets) || buckets.length !== PERF_BUCKETS.length) continue;
+                buckets.forEach((seconds, i) => {
+                    const n = count(seconds, 86400);
+                    if (n) report.counts.push({ kind: 'perf', key: `${state}:${PERF_BUCKETS[i]}`, n });
+                });
+            }
+        }
+        return report;
+    }
+
+    async function record(report) {
+        const day = today();
+        await dbRun(`INSERT OR REPLACE INTO tel_installs (day, install, version, game_version, store, mode) VALUES (?, ?, ?, ?, ?, ?)`,
+            [day, report.install, report.version, report.gameVersion, report.store, report.mode]);
+        for (const c of report.counts) {
+            await dbRun(`INSERT INTO tel_counts (day, kind, key, version, game_version, n) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (day, kind, key, version, game_version) DO UPDATE SET n = n + excluded.n`,
+                [day, c.kind, c.key, report.version, report.gameVersion, c.n]);
+        }
+    }
+
+    // Everything the admin dashboard shows, for the last `days` days, optionally for one menu version
+    async function summary(days, version) {
+        days = Math.min(Math.max(parseInt(days, 10) || 30, 1), RETENTION_DAYS);
+        version = clean(version, 24);
+        const since = daysAgo(days);
+
+        const vf = version ? ' AND version = ?' : '';
+        const p = extra => version ? [since, ...(extra || []), version] : [since, ...(extra || [])];
+        const counts = (kind, select, group, order, limit) => dbAll(
+            `SELECT ${select} FROM tel_counts WHERE kind = ? AND day >= ?${vf} ${group} ${order || ''} ${limit ? 'LIMIT ' + limit : ''}`,
+            version ? [kind, since, version] : [kind, since]);
+        const distribution = column => dbAll(
+            `SELECT COALESCE(${column}, 'unknown') AS k, COUNT(DISTINCT install) AS c FROM tel_installs WHERE day >= ? GROUP BY k ORDER BY c DESC LIMIT 20`, [since]);
+
+        const [dau, unique, versions, gameVersions, stores, modes, versionList,
+            errors, errorsDaily, modules, perf, perfDaily, updates, updateFails, patches, moduleTotal] = await Promise.all([
+            dbAll(`SELECT day, COUNT(*) AS c FROM tel_installs WHERE day >= ?${vf} GROUP BY day ORDER BY day`, p()),
+            dbGet(`SELECT COUNT(DISTINCT install) AS c FROM tel_installs WHERE day >= ?${vf}`, p()),
+            distribution('version'),
+            distribution('game_version'),
+            distribution('store'),
+            distribution('mode'),
+            dbAll(`SELECT version AS k, MAX(day) AS last FROM tel_installs WHERE day >= ? GROUP BY version ORDER BY last DESC, version DESC LIMIT 30`, [daysAgo(RETENTION_DAYS)]),
+            counts('error', "key AS k, SUM(n) AS c, COUNT(DISTINCT version) AS v, MAX(day) AS last", 'GROUP BY key', 'ORDER BY c DESC', 40),
+            counts('error', 'day, SUM(n) AS c', 'GROUP BY day', 'ORDER BY day'),
+            counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c DESC', 40),
+            counts('perf', 'key AS k, SUM(n) AS c', 'GROUP BY key'),
+            counts('perf', 'day, key AS k, SUM(n) AS c', 'GROUP BY day, key', 'ORDER BY day'),
+            counts('update', 'key AS k, SUM(n) AS c', 'GROUP BY key'),
+            counts('update_fail', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c DESC', 20),
+            counts('patch', "key AS k, SUM(n) AS c, GROUP_CONCAT(DISTINCT game_version) AS gv, MAX(day) AS last", 'GROUP BY key', 'ORDER BY c DESC', 40),
+            counts('module', 'SUM(n) AS c', '')
+        ]);
+
+        const today_ = await dbGet(`SELECT COUNT(*) AS c FROM tel_installs WHERE day = ?${vf}`, version ? [today(), version] : [today()]);
+
+        return {
+            days, version: version || null, generated: new Date().toISOString(),
+            installs: { unique: unique ? unique.c : 0, today: today_ ? today_.c : 0, daily: dau },
+            versions, gameVersions, stores, modes, versionList: versionList.map(v => v.k),
+            errors: { top: errors, daily: errorsDaily },
+            modules: { top: modules, total: moduleTotal[0] ? moduleTotal[0].c || 0 : 0 },
+            perf: { totals: perf, daily: perfDaily },
+            updates: { funnel: updates, failures: updateFails },
+            patches
+        };
+    }
+
+    return { init, allow, validate, record, summary, MAX_BODY_BYTES };
+}
+
+module.exports = { createTelemetry };

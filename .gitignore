@@ -10,3 +10,5 @@ reportdata.json
 playerids.txt
 package-lock.json
 cache/
+admin-auth.json
+admin-credentials.txt

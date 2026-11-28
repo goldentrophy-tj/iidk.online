@@ -79,6 +79,12 @@ const bannedUrls = [
     "sentinelhook.lol", "95.217.1.57", "israelauth.site", "api.anotheraxion.com"
 ];
 
+const { createTelemetry } = require('./telemetry');
+const { createCrashes } = require('./crashes');
+const telemetry = createTelemetry({ dbRun, dbAll, dbGet, hashKey });
+const crashes = createCrashes({ dbRun, dbAll, dbGet, hashKey });
+let adminServer = null;
+
 async function initFriendDb() {
     await dbRun(`
         CREATE TABLE IF NOT EXISTS user_data (
@@ -278,6 +284,10 @@ async function init() {
 
     await initFriendDb();
     console.log('Initialized friend database');
+
+    await telemetry.init();
+    await crashes.init();
+    console.log('Initialized telemetry');
 }
 
 async function addVote(choice, userId) {
@@ -1103,6 +1113,25 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(501).end(JSON.stringify({ status: 501 }));
         } else if (request.method === 'GET' && request.url === '/usercount') {
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ users: connectedClients.size }));
+        } else if (request.method === 'POST' && (request.url === '/telemetry' || request.url === '/telemetry/crash')) {
+            // Anonymous usage and crash reports from the menu: size capped, rate limited and schema validated before anything is stored
+            const handler = request.url === '/telemetry' ? telemetry : crashes;
+            if (!handler.allow(clientIp)) {
+                response.writeHead(429).end(); return;
+            }
+            let body;
+            try {
+                body = await readRequestBody(request, handler.MAX_BODY_BYTES);
+            } catch {
+                if (!response.headersSent && !response.destroyed) response.writeHead(400).end();
+                return;
+            }
+            const report = handler.validate(body);
+            if (!report) {
+                response.writeHead(400).end(); return;
+            }
+            await handler.record(report);
+            response.writeHead(204).end();
         } else if (request.method === 'GET' && request.url === '/rooms') {
             const data = await readRequestBody(request);
             if (data.key !== secretKey) {
@@ -1698,6 +1727,10 @@ async function restartServer() {
     server.closeAllConnections();
     require('./frontend').server.close();
     require('./frontend').server.closeAllConnections();
+    if (adminServer) {
+        adminServer.close();
+        adminServer.closeAllConnections();
+    }
 }
 
 setInterval(async () => {
@@ -1717,6 +1750,11 @@ init().then(() => {
     require('./frontend').server.listen(frontendPort, () => {
         console.log(`Frontend started at http://localhost:${frontendPort}/`);
     });
+
+    // Admin dashboard: the first free port above the frontend
+    require('./admin').start({ firstPort: frontendPort + 1, telemetry, crashes, hashIp })
+        .then(({ server: started }) => { adminServer = started; })
+        .catch(error => console.error('Admin dashboard failed to start:', error.message));
 }).catch(error => {
     console.error("Failed to initialize server:", error);
     process.exit(1);
