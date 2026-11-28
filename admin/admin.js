@@ -274,8 +274,8 @@
     event.preventDefault();
     $('loginError').textContent = '';
     try {
-      await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('user').value, password: $('pass').value }) });
-      $('pass').value = '';
+      await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('user').value, password: $('pass').value, code: $('code').value }) });
+      $('pass').value = ''; $('code').value = '';
       showApp();
     } catch (e) { $('loginError').textContent = e.message; }
   });

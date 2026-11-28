@@ -15,6 +15,7 @@
     <p>Sign in to continue.</p>
     <label>Username<input id="user" name="username" type="text" autocomplete="username" required maxlength="128" spellcheck="false"></label>
     <label>Password<input id="pass" name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <label>Authenticator code<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]{6,8}" autocomplete="one-time-code" required maxlength="8" spellcheck="false"></label>
     <button type="submit">Sign in</button>
     <p id="loginError" role="alert"></p>
   </form>

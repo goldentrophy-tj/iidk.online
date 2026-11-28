@@ -19,7 +19,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
 // Telemetry admin dashboard on its own port.
-//  - Listens on loopback only unless ADMIN_HOST says otherwise (reach it over an SSH tunnel or a reverse proxy).
+//  - Listens on all interfaces but only answers clients on private networks (LAN, loopback, link-local) and requests whose Host is an
+//    IP address, localhost, a .local name or a bare hostname. That blocks internet clients and DNS rebinding. ADMIN_ALLOW_PUBLIC=1 lifts the
+//    client restriction (only do that behind your own HTTPS reverse proxy), and ADMIN_HOST can bind a single interface instead.
 //  - On first launch it generates a username and password. Only salted scrypt hashes of them are kept (admin-auth.json).
 //    The plain values go to admin-credentials.txt once so you can read them; delete that file after saving them.
 //    To reset access, delete admin-auth.json and restart.
@@ -28,6 +30,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const util = require('util');
+const net = require('net');
 
 const scrypt = util.promisify(crypto.scrypt);
 
@@ -68,9 +71,72 @@ const securityHeaders = {
     'Cache-Control': 'no-store'
 };
 
+// ---- Second factor: TOTP (RFC 6238, SHA-1, 6 digits, 30s steps), compatible with any authenticator app ----
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function base32Encode(buffer) {
+    let bits = 0, value = 0, out = '';
+    for (const byte of buffer) {
+        value = (value << 8) | byte; bits += 8;
+        while (bits >= 5) { out += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+    }
+    return bits ? out + BASE32[(value << (5 - bits)) & 31] : out;
+}
+
+function base32Decode(text) {
+    let bits = 0, value = 0;
+    const out = [];
+    for (const ch of text.replace(/=+$/, '').toUpperCase()) {
+        const index = BASE32.indexOf(ch);
+        if (index < 0) continue;
+        value = (value << 5) | index; bits += 5;
+        if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+    }
+    return Buffer.from(out);
+}
+
+function totpAt(secret, step) {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(step));
+    const digest = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
+    const offset = digest[digest.length - 1] & 15;
+    const code = (digest.readUInt32BE(offset) & 0x7fffffff) % 1000000;
+    return String(code).padStart(6, '0');
+}
+
+// Accepts the current step and one either side for clock drift. Returns the matched step, or -1. A step can only be used once.
+function verifyTotp(auth, code) {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return -1;
+    const now = Math.floor(Date.now() / 30000);
+    let matched = -1;
+    for (const step of [now - 1, now, now + 1]) {
+        const expected = Buffer.from(totpAt(auth.totp, step));
+        if (crypto.timingSafeEqual(expected, Buffer.from(code)) && step > (auth.totpLast || 0)) matched = step;
+    }
+    return matched;
+}
+
+const totpUri = secret => `otpauth://totp/iidk.online:admin?secret=${secret}&issuer=iidk.online&algorithm=SHA1&digits=6&period=30`;
+
+// Older installs have a password but no second factor yet: add one and write it where the credentials were written
+function ensureTotp(record) {
+    if (record.totp) return record;
+    record.totp = base32Encode(crypto.randomBytes(20));
+    record.totpLast = 0;
+    fs.writeFileSync(authFile, JSON.stringify(record, null, 2), { mode: 0o600 });
+    fs.writeFileSync(path.join(__dirname, 'admin-totp.txt'),
+        'Admin dashboard two-factor code (generated automatically).\n' +
+        'Add it to an authenticator app (Google Authenticator, Aegis, 1Password...) using "enter a setup key" or the URI below,\n' +
+        'then DELETE this file. Lost it? Delete admin-auth.json and restart to reset everything.\n\n' +
+        `secret: ${record.totp}\nuri: ${totpUri(record.totp)}\n`,
+        { mode: 0o600 });
+    console.log('Admin two-factor secret generated: read admin-totp.txt in the backend folder, add it to an authenticator app, then delete it.');
+    return record;
+}
+
 // ---- Credentials ----
 async function ensureCredentials() {
-    if (fs.existsSync(authFile)) return JSON.parse(fs.readFileSync(authFile, 'utf8'));
+    if (fs.existsSync(authFile)) return ensureTotp(JSON.parse(fs.readFileSync(authFile, 'utf8')));
 
     const username = 'admin-' + crypto.randomBytes(5).toString('hex');
     const password = crypto.randomBytes(24).toString('base64url');
@@ -78,19 +144,24 @@ async function ensureCredentials() {
     const passSalt = crypto.randomBytes(16);
 
     const record = {
-        v: 1,
+        v: 2,
         userSalt: userSalt.toString('hex'),
         userHash: (await scrypt(username, userSalt, KEY_LENGTH, SCRYPT)).toString('hex'),
         passSalt: passSalt.toString('hex'),
-        passHash: (await scrypt(password, passSalt, KEY_LENGTH, SCRYPT)).toString('hex')
+        passHash: (await scrypt(password, passSalt, KEY_LENGTH, SCRYPT)).toString('hex'),
+        totp: base32Encode(crypto.randomBytes(20)),
+        totpLast: 0
     };
 
     fs.writeFileSync(authFile, JSON.stringify(record, null, 2), { mode: 0o600, flag: 'wx' });
     fs.writeFileSync(credentialsFile,
         'Admin dashboard login (generated on first launch).\n' +
-        'Only salted hashes are stored by the server. Save these somewhere safe, then DELETE this file.\n' +
+        'The server stores only salted hashes of the username and password. Save these somewhere safe, then DELETE this file.\n' +
+        'Sign-in also needs a 6 digit code: add the two-factor secret below to an authenticator app (Google Authenticator, Aegis, 1Password...)\n' +
+        'with "enter a setup key" or the URI.\n' +
         'Lost them? Delete admin-auth.json and restart to generate new ones.\n\n' +
-        `username: ${username}\npassword: ${password}\n`,
+        `username: ${username}\npassword: ${password}\n` +
+        `two-factor secret: ${record.totp}\ntwo-factor uri: ${totpUri(record.totp)}\n`,
         { mode: 0o600, flag: 'wx' });
     console.log('Admin credentials generated: read admin-credentials.txt in the backend folder, then delete it.');
     return record;
@@ -107,10 +178,29 @@ async function checkLogin(auth, username, password) {
     return userOk && passOk;
 }
 
+function isPrivateAddress(address) {
+    let a = String(address || '').toLowerCase().replace(/^::ffff:/, '');
+    if (a === '::1') return true;
+    if (/^fe[89ab][0-9a-f]:/.test(a) || /^f[cd][0-9a-f]{2}:/.test(a)) return true; // link-local and unique-local IPv6
+    const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(a);
+    if (!m) return false;
+    const [x, y] = [Number(m[1]), Number(m[2])];
+    return x === 10 || x === 127 || (x === 192 && y === 168) || (x === 172 && y >= 16 && y <= 31) || (x === 169 && y === 254);
+}
+
 function start({ firstPort, telemetry, crashes, hashIp }) {
-    const host = process.env.ADMIN_HOST || '127.0.0.1';
-    const trustProxy = process.env.ADMIN_TRUST_PROXY === '1';
+    const host = process.env.ADMIN_HOST || '0.0.0.0';
+    const allowPublic = process.env.ADMIN_ALLOW_PUBLIC === '1';
     const extraHosts = (process.env.ADMIN_ALLOWED_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
+
+    // Public deployment: Cloudflare -> tunnel -> VPS -> WireGuard -> this machine.
+    // ADMIN_PUBLIC_HOST is the public name (admin.iidk.online). ADMIN_TRUSTED_PROXIES is the WireGuard address(es) the VPS connects from,
+    // and only those peers are believed about the client IP (CF-Connecting-IP) and the HTTPS scheme.
+    const publicHost = (process.env.ADMIN_PUBLIC_HOST || '').trim().toLowerCase();
+    const trustedProxies = new Set((process.env.ADMIN_TRUSTED_PROXIES || '').split(',').map(a => a.trim().replace(/^::ffff:/i, '')).filter(Boolean));
+    const trustProxy = !!publicHost || process.env.ADMIN_TRUST_PROXY === '1';
+    if (publicHost && !trustedProxies.size)
+        console.warn('ADMIN_PUBLIC_HOST is set but ADMIN_TRUSTED_PROXIES is not: any private-network peer will be believed about client IPs. Set it to the VPS WireGuard address.');
 
     const sessions = new Map();          // sha256(token) -> { created, last }
     const requestHits = new Map();       // ip -> { api: [], assets: [] }
@@ -122,12 +212,27 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
     const sha = value => crypto.createHash('sha256').update(value).digest('hex');
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+    const peerAddress = request => String(request.socket.remoteAddress || '').replace(/^::ffff:/i, '');
+
+    function trustedPeer(request) {
+        return trustedProxies.size ? trustedProxies.has(peerAddress(request)) : isPrivateAddress(peerAddress(request));
+    }
+
+    // True when the request really came through the proxy chain: a trusted peer that supplied a valid Cloudflare client address
+    function viaProxy(request) {
+        return trustProxy && trustedPeer(request) && net.isIP(String(request.headers['cf-connecting-ip'] || '')) !== 0;
+    }
+
+    // HTTPS is decided by Cloudflare's headers, and only believed from a trusted peer
+    function secureRequest(request) {
+        if (!viaProxy(request)) return false;
+        if (String(request.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https') return true;
+        try { return JSON.parse(request.headers['cf-visitor'] || '{}').scheme === 'https'; } catch { return false; }
+    }
+
+    // Only CF-Connecting-IP is believed (never X-Forwarded-For, which a client can prepend to)
     function clientIp(request) {
-        if (trustProxy) {
-            const forwarded = request.headers['cf-connecting-ip'] || (request.headers['x-forwarded-for'] || '').split(',')[0].trim();
-            if (forwarded) return forwarded;
-        }
-        return request.socket.remoteAddress || 'unknown';
+        return viaProxy(request) ? String(request.headers['cf-connecting-ip']) : peerAddress(request) || 'unknown';
     }
 
     function send(response, status, body, extra = {}) {
@@ -151,10 +256,10 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
     }
 
     // ---- Sessions ----
-    function cookieFlags(request) {
-        const secure = trustProxy && request.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-        return `HttpOnly; SameSite=Strict; Path=/${secure}`;
-    }
+    // Over HTTPS the cookie gets the __Host- prefix, so browsers only accept it with Secure, Path=/ and no Domain
+    const cookieName = request => secureRequest(request) ? '__Host-adm_sid' : 'adm_sid';
+    const cookieFlags = request => `HttpOnly; SameSite=Strict; Path=/${secureRequest(request) ? '; Secure' : ''}`;
+    const agentHash = request => sha(String(request.headers['user-agent'] || '').slice(0, 300));
 
     function createSession(request) {
         const token = crypto.randomBytes(32).toString('base64url');
@@ -162,12 +267,12 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
             const oldest = [...sessions.entries()].sort((a, b) => a[1].created - b[1].created)[0];
             sessions.delete(oldest[0]);
         }
-        sessions.set(sha(token), { created: Date.now(), last: Date.now() });
-        return `adm_sid=${token}; Max-Age=${SESSION_MAX_MS / 1000}; ${cookieFlags(request)}`;
+        sessions.set(sha(token), { created: Date.now(), last: Date.now(), agent: agentHash(request) });
+        return `${cookieName(request)}=${token}; Max-Age=${SESSION_MAX_MS / 1000}; ${cookieFlags(request)}`;
     }
 
     function readToken(request) {
-        const match = /(?:^|;\s*)adm_sid=([A-Za-z0-9_-]{20,64})/.exec(request.headers.cookie || '');
+        const match = new RegExp(`(?:^|;\\s*)${cookieName(request)}=([A-Za-z0-9_-]{20,64})`).exec(request.headers.cookie || '');
         return match ? match[1] : null;
     }
 
@@ -178,6 +283,8 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
         const session = sessions.get(key);
         if (!session) return null;
         const now = Date.now();
+        // A stolen cookie replayed from a different browser is refused
+        if (session.agent !== agentHash(request)) { sessions.delete(key); return null; }
         if (now - session.last > SESSION_IDLE_MS || now - session.created > SESSION_MAX_MS) { sessions.delete(key); return null; }
         session.last = now;
         return { key, session };
@@ -210,17 +317,25 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
     }
 
     // ---- Request guards ----
-    function hostAllowed(request, port) {
+    function hostAllowed(request) {
         const hostHeader = (request.headers.host || '').toLowerCase();
         if (!hostHeader) return false;
+        // Through the tunnel only the public name is valid, so no other domain can be pointed at it
+        if (viaProxy(request)) return hostHeader === publicHost;
+        if (publicHost && hostHeader === publicHost) return false; // the public name must arrive through the proxy chain
         if (extraHosts.includes(hostHeader) || extraHosts.includes(hostHeader.replace(/:\d+$/, ''))) return true;
-        // Loopback names only by default, which blocks DNS rebinding against a local dashboard
-        return [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`].includes(hostHeader);
+        // Only names a LAN device is reached by: localhost, an IP address, a .local name or a bare hostname.
+        // Any other domain could be an attacker's name pointed at this machine (DNS rebinding).
+        const name = hostHeader.replace(/:\d+$/, '');
+        return name === 'localhost' || /^\[[0-9a-f:.]+\]$/.test(name) || /^\d{1,3}(\.\d{1,3}){3}$/.test(name) || /\.local$/.test(name) || /^[a-z0-9-]+$/.test(name);
     }
 
     function sameOrigin(request) {
+        const fetchSite = request.headers['sec-fetch-site'];
+        if (fetchSite && fetchSite !== 'same-origin') return false;
+
         const origin = request.headers.origin;
-        if (!origin) return true; // Same-origin fetches may omit it, and the custom header below already blocks cross-site forms
+        if (!origin) return !secureRequest(request); // browsers always send Origin on a same-origin POST, so require it over the public site
         try { return new URL(origin).host.toLowerCase() === (request.headers.host || '').toLowerCase(); } catch { return false; }
     }
 
@@ -262,6 +377,7 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
 
         const username = typeof body.username === 'string' ? body.username.slice(0, 128) : '';
         const password = typeof body.password === 'string' ? body.password.slice(0, 256) : '';
+        const code = typeof body.code === 'string' ? body.code.replace(/\s/g, '').slice(0, 8) : '';
         if (!username || !password) return send(response, 400, { error: 'Bad request' });
 
         loginsInFlight++;
@@ -269,13 +385,20 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
             // Under a distributed guessing attack every attempt waits, and at most 2 run at once
             if (globalSlowdown()) await sleep(3000);
 
-            const ok = await checkLogin(auth, username, password);
+            // Password and code are both checked every time, so a wrong one is indistinguishable from the other
+            const passwordOk = await checkLogin(auth, username, password);
+            const step = verifyTotp(auth, code);
+            const ok = passwordOk && step >= 0;
             if (!ok) {
                 recordFailure(ip);
                 console.log(`Admin login failed (${hashIp(ip).slice(0, 12)})`);
                 await sleep(400 + Math.random() * 300);
                 return send(response, 401, { error: 'Invalid credentials' });
             }
+
+            // Burn this code so a replay of it is refused
+            auth.totpLast = step;
+            try { fs.writeFileSync(authFile, JSON.stringify(auth, null, 2), { mode: 0o600 }); } catch (e) { console.error('Could not save used two-factor step:', e.message); }
 
             loginState.delete(ip);
             console.log(`Admin login (${hashIp(ip).slice(0, 12)})`);
@@ -288,8 +411,14 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
     const server = http.createServer(async (request, response) => {
         const ip = clientIp(request);
         try {
-            const port = server.address() && server.address().port;
-            if (!hostAllowed(request, port)) return send(response, 421, 'Misdirected Request');
+            if (!allowPublic && !isPrivateAddress(peerAddress(request))) return send(response, 403, 'Forbidden');
+            if (!hostAllowed(request)) return send(response, 421, 'Misdirected Request');
+
+            if (viaProxy(request)) {
+                // The public site is HTTPS only: refuse anything the edge says arrived over plain HTTP
+                if (!secureRequest(request)) return send(response, 403, 'HTTPS required');
+                response.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+            }
 
             let url;
             try { url = new URL(request.url, 'http://admin.local'); } catch { return send(response, 400, 'Bad Request'); }
@@ -316,7 +445,7 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
 
             if (request.method === 'POST' && pathname === '/api/logout') {
                 if (current) sessions.delete(current.key);
-                return send(response, 200, { ok: true }, { 'Set-Cookie': `adm_sid=; Max-Age=0; ${cookieFlags(request)}` });
+                return send(response, 200, { ok: true }, { 'Set-Cookie': `${cookieName(request)}=; Max-Age=0; ${cookieFlags(request)}` });
             }
 
             if (request.method === 'GET' && pathname === '/api/session')
@@ -376,7 +505,7 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
     return ensureCredentials().then(async record => {
         auth = record;
         const port = await listen(firstPort, 30);
-        console.log(`Admin dashboard started at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/`);
+        console.log(`Admin dashboard started on ${host}:${port} (private networks only${allowPublic ? ', public allowed' : ''})`);
         return { server, port };
     });
 }
