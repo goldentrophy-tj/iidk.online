@@ -60,6 +60,7 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 6px; border: 3px solid var(--bg); }
 a { color: var(--accent-text); text-underline-offset: .2em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
+a.plain-link { color: inherit; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 code { font: .9em ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--surface); padding: .1em .4em; border-radius: 4px; }
 
