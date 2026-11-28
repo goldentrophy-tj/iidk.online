@@ -1018,10 +1018,20 @@ setInterval(() => {
     for (const [token, build] of builds) if (build.expires < Date.now()) builds.delete(token);
 }, 60 * 1000).unref();
 
-function readRequestBody(request, maxBytes = 12 * 1024) {
+function readRequestBody(request, maxBytes = 12 * 1024, timeoutMs = 10000) {
     return new Promise((resolve, reject) => {
         let body = '';
         let bodySize = 0;
+
+        // A client that sends the body slowly (or never finishes) must not hold the connection open
+        let timer = null;
+        if (timeoutMs > 0) {
+            timer = setTimeout(() => {
+                reject(new Error("Request body timed out"));
+                request.destroy();
+            }, timeoutMs);
+            request.on('close', () => clearTimeout(timer));
+        }
 
         request.on('data', chunk => {
             bodySize += chunk.length;
@@ -1110,10 +1120,47 @@ function getInstaller(file) {
     return installerFetches[file];
 }
 
+// ---- Request limiter: applies to every HTTP route before anything is read or stored ----
+// The client address comes from a header that anyone who can reach the server directly can set, so a per-address limit alone is not
+// enough. The whole server is capped per minute as well, and so is the number of new addresses it will start tracking, which also
+// keeps the per-address tables below from growing without limit.
+const REQUEST_LIMITS = { windowMs: 60000, perAddress: 240, total: 12000, newAddresses: 3000 };
+const requestWindow = { start: Date.now(), total: 0, newAddresses: 0, addresses: new Map() };
+
+function requestAllowed(address) {
+    const now = Date.now();
+    if (now - requestWindow.start >= REQUEST_LIMITS.windowMs) {
+        requestWindow.start = now; requestWindow.total = 0; requestWindow.newAddresses = 0; requestWindow.addresses.clear();
+    }
+
+    if (requestWindow.total >= REQUEST_LIMITS.total) return false;
+
+    let count = requestWindow.addresses.get(address);
+    if (count === undefined) {
+        if (requestWindow.newAddresses >= REQUEST_LIMITS.newAddresses) return false;
+        requestWindow.newAddresses++;
+        count = 0;
+    }
+    if (count >= REQUEST_LIMITS.perAddress) return false;
+
+    requestWindow.addresses.set(address, count + 1);
+    requestWindow.total++;
+    return true;
+}
+
+// Text to speech runs an external program, so only a few run at once and only so many per minute
+let ttsActive = 0;
+const ttsWindow = { start: Date.now(), count: 0 };
+const TTS_MAX_CONCURRENT = 3, TTS_PER_MINUTE = 60;
+
 const server = http.createServer(async (request, response) => {
     try {
         const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
         const ipHash = hashIp(clientIp);
+
+        if (!requestAllowed(clientIp)) {
+            response.writeHead(429, { 'Retry-After': '60' }).end(); return;
+        }
 
         console.log(`${ipHash} ${request.method} ${request.url}`);
 
@@ -1129,7 +1176,7 @@ const server = http.createServer(async (request, response) => {
             }
             let body;
             try {
-                body = await readRequestBody(request, handler.MAX_BODY_BYTES);
+                body = await readRequestBody(request, handler.MAX_BODY_BYTES, 10000);
             } catch {
                 if (!response.headersSent && !response.destroyed) response.writeHead(400).end();
                 return;
@@ -1347,6 +1394,14 @@ const server = http.createServer(async (request, response) => {
             }
             ttsRequestTimes[clientIp] = Date.now();
 
+            if (Date.now() - ttsWindow.start >= 60000) { ttsWindow.start = Date.now(); ttsWindow.count = 0; }
+            if (ttsActive >= TTS_MAX_CONCURRENT || ttsWindow.count >= TTS_PER_MINUTE) {
+                response.writeHead(429).end(JSON.stringify({ status: 429, error: "Too many TTS requests" }));
+                return;
+            }
+            ttsWindow.count++;
+            ttsActive++;
+
             try {
                 const { text, lang = 'en' } = await readRequestBody(request);
 
@@ -1360,9 +1415,9 @@ const server = http.createServer(async (request, response) => {
                     return;
                 }
 
-                const outputPath = `/tmp/tts_${crypto.randomBytes(2).toString('hex')}.wav`;
+                const outputPath = `/tmp/tts_${crypto.randomBytes(8).toString('hex')}.wav`;
 
-                await execFileAsync('flite', ['-t', text, '-o', outputPath]);
+                await execFileAsync('flite', ['-t', text, '-o', outputPath], { timeout: 10000 });
                 const audioData = await fsp.readFile(outputPath);
                 await fsp.unlink(outputPath).catch(() => {});
 
@@ -1380,6 +1435,8 @@ const server = http.createServer(async (request, response) => {
                     status: 500,
                     error: 'Failed to generate TTS'
                 }));
+            } finally {
+                ttsActive--;
             }
         } else if (request.method === 'POST' && request.url === '/translate') { // Moved
             response.writeHead(501, { 'Content-Type': 'application/json' }).end(JSON.stringify({ "translation": "This endpoint has been disabled. Switch to the official Google Translate API or wait for an application update." }));
@@ -1558,7 +1615,13 @@ const server = http.createServer(async (request, response) => {
     }
 });
 
-const wsServer = new ws.Server({ server: server });
+// A connection that dribbles its headers or body out must not be held open
+server.headersTimeout = 15000;
+server.requestTimeout = 120000;
+
+// Messages are small JSON, and preferences or macros are the biggest thing friends send each other
+const wsServer = new ws.Server({ server: server, maxPayload: 256 * 1024 });
+const MAX_SOCKETS = 20000;
 const socketIntervals = {};
 let connectedClients = new Map();
 const connectIntervals = {};
@@ -1571,6 +1634,11 @@ function checkOnline(ipHash) {
 wsServer.on('connection', (socket, request) => {
     const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
     const ipHash = hashIp(clientIp);
+
+    if (connectedClients.size >= MAX_SOCKETS) {
+        socket.close(1013, "Server is full");
+        return;
+    }
 
     if (connectIntervals[clientIp] && Date.now() - connectIntervals[clientIp] < 10000) {
         socket.close(1008, "Please wait before reconnecting to the WebSocket");

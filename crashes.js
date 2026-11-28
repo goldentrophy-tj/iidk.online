@@ -23,6 +23,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 // network events and menu actions, and the Unity log from the "Crash!!!" marker onward. The menu scrubs the log before sending,
 // and everything is scrubbed again here.
 const crypto = require('crypto');
+const knownModules = require('./knownModules');
 
 const RETENTION_DAYS = 60;
 const MAX_BODY_BYTES = 192 * 1024;
@@ -37,29 +38,32 @@ const daysAgo = days => new Date(Date.now() - (days - 1) * 86400000).toISOString
 // ---- Scrubbing: strip anything that could identify a person from log text ----
 function scrub(text) {
     if (typeof text !== 'string') return '';
-    return text
-        .replace(/[A-Za-z]:\\Users\\[^\\\s"'<>|]+/gi, 'C:\\Users\\<user>')
-        .replace(/\/(home|Users)\/[^/\s"']+/g, '/$1/<user>')
-        .replace(/(https?:\/\/[^\s?"'<>]+)\?[^\s"'<>]*/gi, '$1?<query>')
-        .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')
+    // The body is untrusted. Cap it first so every pattern only ever sees MAX_LOG characters, and keep every repeat bounded
+    // (or free of anything to backtrack into): a crafted log must never make these run for long, they block the whole server.
+    return text.slice(0, MAX_LOG)
+        .replace(/[A-Za-z]:\\Users\\[^\\\s"'<>|]{1,64}/gi, 'C:\\Users\\<user>')
+        .replace(/\/(home|Users)\/[^/\s"']{1,64}/g, '/$1/<user>')
+        .replace(/(https?:\/\/[^\s?"'<>]{1,300})\?[^\s"'<>]*/gi, '$1?<query>')
+        .replace(/[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,128}/g, '<email>')
         .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>')
         .replace(/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, '<ip>')
         .replace(/\b7656119\d{10}\b/g, '<steamid>')
-        .replace(/\b(?=[0-9A-F]*[0-9])(?=[0-9A-F]*[A-F])[0-9A-F]{14,16}\b/g, '<id>')
-        .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<token>')
-        .slice(0, MAX_LOG);
+        .replace(/\b[0-9A-F]{14,16}\b/g, m => /[0-9]/.test(m) && /[A-F]/.test(m) ? '<id>' : m)
+        .replace(/[A-Za-z0-9_-]{32,}/g, '<token>');
 }
 
 const safeText = (v, max) => typeof v === 'string' ? v.replace(/[^\x20-\x7E]/g, '').slice(0, max) : '';
 const safeInt = (v, lo, hi, fallback = 0) => Number.isFinite(v) ? Math.min(Math.max(Math.round(v), lo), hi) : fallback;
 const safeNum = (v, lo, hi, fallback = 0) => Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : fallback;
-const nameList = (v, max) => Array.isArray(v) ? v.slice(0, max).map(x => safeText(x, 64)).filter(Boolean) : [];
+// Module names only count when the module exists in the menu
+const nameList = (v, max) => Array.isArray(v) ? [...new Set(v.slice(0, max).map(x => knownModules.resolve(x)).filter(Boolean))] : [];
 
 // ---- Signature: what the crash looks like, independent of addresses ----
 function analyzeLog(log) {
     const marker = log.indexOf('Crash!!!');
     const text = marker >= 0 ? log.slice(marker) : log;
-    const lines = text.split(/\r?\n/);
+    // Bounded like scrub(): at most 2000 lines of 300 characters are looked at, so the frame patterns cannot be made to backtrack for long
+    const lines = text.split(/\r?\n/, 2000).map(l => l.length > 300 ? l.slice(0, 300) : l);
 
     const frames = [];
     for (const line of lines) {
@@ -135,6 +139,7 @@ function classify(report, analysis) {
 
 function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
     const hits = new Map();
+    const globalHits = [];
 
     async function init() {
         await dbRun(`CREATE TABLE IF NOT EXISTS tel_crashes (
@@ -151,8 +156,18 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
 
     const purge = () => dbRun('DELETE FROM tel_crashes WHERE day < ?', [daysAgo(RETENTION_DAYS)]);
 
+    // The client key comes from a header anyone can set, so a per-client limit alone is not enough: the whole endpoint is capped too,
+    // and so is the number of clients remembered.
+    const GLOBAL_PER_MINUTE = 60;
+    const MAX_CLIENTS = 20000;
+
     function allow(clientKey) {
         const now = Date.now();
+        while (globalHits.length && now - globalHits[0] > 60000) globalHits.shift();
+        if (globalHits.length >= GLOBAL_PER_MINUTE) return false;
+        if (!hits.has(clientKey) && hits.size >= MAX_CLIENTS) return false;
+        globalHits.push(now);
+
         const list = (hits.get(clientKey) || []).filter(t => now - t < 3600000);
         if (list.length >= 6) { hits.set(clientKey, list); return false; }
         list.push(now);
@@ -190,7 +205,7 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
             mem: { workingSetMb: safeInt(mem.workingSetMb, 0, 1e6), monoMb: safeInt(mem.monoMb, 0, 1e6), gpuMb: safeInt(mem.gpuMb, 0, 1e6), gcMb: safeInt(mem.gcMb, 0, 1e6) },
             room: { inRoom: !!room.inRoom, players: safeInt(room.players, 0, 100), gamemode: safeText(room.gamemode, 40), region: safeText(room.region, 12), ping: safeInt(room.ping, 0, 100000), master: !!room.master },
             modules: nameList(body.modules, 200),
-            toggles: (Array.isArray(body.toggles) ? body.toggles : []).slice(-60).map(t => ({ t: safeNum(t && t.t, 0, 1e7), name: safeText(t && t.name, 64) })).filter(t => t.name),
+            toggles: (Array.isArray(body.toggles) ? body.toggles : []).slice(-60).map(t => ({ t: safeNum(t && t.t, 0, 1e7), name: knownModules.resolve(t && t.name) })).filter(t => t.name),
             events,
             log: scrub(typeof body.log === 'string' ? body.log : '')
         };

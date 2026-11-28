@@ -37,6 +37,8 @@ const FEATURES = new Set(['poll_shown', 'poll_answered', 'tutorial_watched', 'ne
 // The current theme arrives as theme:<name>, in a restricted alphabet, one per report
 const THEME_FEATURE = /^theme:[A-Za-z0-9 .'&+_-]{1,32}$/;
 const PERF_BUCKETS = ['lt30', 'mid', 'gt60'];
+const knownModules = require('./knownModules');
+const MAX_MODULE_TOGGLES = 200; // per module per report: a person cannot toggle one mod more than this in ten minutes
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = days => new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
@@ -87,8 +89,18 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
     }
 
     // Returns true if this client may send another report
+    // The client key comes from a header anyone can set, so the whole endpoint is capped too, and so is the number of clients remembered
+    const globalHits = [];
+    const GLOBAL_PER_MINUTE = 600;
+    const MAX_CLIENTS = 50000;
+
     function allow(clientKey) {
         const now = Date.now();
+        while (globalHits.length && now - globalHits[0] > 60000) globalHits.shift();
+        if (globalHits.length >= GLOBAL_PER_MINUTE) return false;
+        if (!hits.has(clientKey) && hits.size >= MAX_CLIENTS) return false;
+        globalHits.push(now);
+
         const list = (hits.get(clientKey) || []).filter(t => now - t < RATE_LIMIT.windowMs);
         if (list.length >= RATE_LIMIT.max) { hits.set(clientKey, list); return false; }
         list.push(now);
@@ -122,16 +134,18 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             const key = clean(e && e.key, 80), n = count(e && e.n, 100000);
             if (key && n) report.counts.push({ kind: 'error', key, n });
         }
+        // Only modules that exist in the menu count, under their official name, and one name only once per report
+        const seenModules = new Set();
         for (const m of list(body.modules, 400)) {
-            const key = clean(m && m.name, 64), n = count(m && m.n, 100000);
-            if (key && n) report.counts.push({ kind: 'module', key, n });
+            const key = knownModules.resolve(m && m.name), n = count(m && m.n, MAX_MODULE_TOGGLES);
+            if (key && n && !seenModules.has(key)) { seenModules.add(key); report.counts.push({ kind: 'module', key, n }); }
         }
         for (const p of list(body.patches, 50)) {
             const key = clean(p && p.name, 80), n = count(p && p.n, 1000);
             if (key && n) report.counts.push({ kind: 'patch', key, n });
         }
         // Baselines the crash analysis compares against: which modules were on, and which remote events were seen
-        for (const name of new Set(list(body.active, 200).map(a => clean(a, 64)).filter(Boolean)))
+        for (const name of new Set(list(body.active, 200).map(a => knownModules.resolve(a)).filter(Boolean)))
             report.counts.push({ kind: 'active', key: name, n: 1 });
         for (const e of list(body.events, 40)) {
             const key = clean(e && e.name, 64), n = count(e && e.n, 10000000);
