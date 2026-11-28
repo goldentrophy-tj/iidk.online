@@ -153,8 +153,18 @@
       share('Opened Legacy Mods', f.legacy_opened || 0),
       share('Used a legacy mod', f.legacy_used || 0),
       share('Opened Detected Mods', f.detected_opened || 0),
-      share('Used a detected mod', f.detected_used || 0)
+      share('Used a detected mod', f.detected_used || 0),
+      share('Opened the Settings category', f.settings_opened || 0),
+      share('Used a settings button on a mod', f.settings_gear_used || 0),
+      share('Used Qubit before', f.prev_qubit || 0),
+      share('Used Poison before', f.prev_poison || 0),
+      share('Used Seralyth before', f.prev_seralyth || 0),
+      share('Migrated preferences from another menu', f.migrated_prefs || 0)
     ];
+
+    // Most popular themes: share of installs on each theme
+    const themeRows = Object.entries(f).filter(([k]) => k.startsWith('theme:'))
+      .map(([k, n]) => ({ k: `${k.slice(6)} (${fmt(n)})`, c: pct(n, all) })).sort((a, b) => b.c - a.c).slice(0, 20);
 
     return h('div', {},
       h('div', { class: 'kpis' },
@@ -169,6 +179,7 @@
         card('Game versions', barList(dist(d.gameVersions, 'k'), { color: '#4cc3ff', valueFmt: v => v + ' installs' })),
         card('Most used modules', barList(d.modules.top.slice(0, 20), { valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
         card('Feature adoption (share of users)', barList(adoption, { color: '#4cd964', valueFmt: v => v + '%', max: 100 }), 'wide'),
+        card('Most popular themes (share of users)', themeRows.length ? barList(themeRows, { color: '#b07cff', valueFmt: v => v + '%', max: 100 }) : empty(), 'wide'),
         card('Least used modules (used at least once)', barList(d.modules.least, { color: '#8a8f9c', valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
         card('FPS by menu state (share of time)', perfRows.every(r => !r.low && !r.mid && !r.high) ? empty() :
           stackedBars(perfRows.map(r => { const t = r.low + r.mid + r.high || 1; return { label: r.label, '<30': pct(r.low, t), '30-60': pct(r.mid, t), '>60': pct(r.high, t) }; }),

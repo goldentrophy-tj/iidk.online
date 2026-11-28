@@ -32,7 +32,10 @@ const UPDATE_EVENTS = new Set(['prompted', 'started', 'completed', 'failed']);
 // Yes/no flags a menu install can report (the menu never sends anything but these names)
 const FEATURES = new Set(['poll_shown', 'poll_answered', 'tutorial_watched', 'new_install', 'menu_networking',
     'friends_opened', 'friends_has_friend', 'friends_interacted', 'achievements_opened',
-    'legacy_opened', 'legacy_used', 'detected_opened', 'detected_used']);
+    'legacy_opened', 'legacy_used', 'detected_opened', 'detected_used',
+    'settings_opened', 'settings_gear_used', 'prev_qubit', 'prev_poison', 'prev_seralyth', 'migrated_prefs']);
+// The current theme arrives as theme:<name>, in a restricted alphabet, one per report
+const THEME_FEATURE = /^theme:[A-Za-z0-9 .'&+_-]{1,32}$/;
 const PERF_BUCKETS = ['lt30', 'mid', 'gt60'];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -109,7 +112,8 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             store: STORES.has(body.store) ? body.store : 'unknown',
             mode: MODES.has(body.mode) ? body.mode : 'unknown',
             counts: [], // { kind, key, n }
-            features: [...new Set((Array.isArray(body.features) ? body.features.slice(0, 40) : []).filter(f => FEATURES.has(f)))]
+            features: [...new Set((Array.isArray(body.features) ? body.features.slice(0, 40) : []).filter(f => typeof f === 'string' && (FEATURES.has(f) || THEME_FEATURE.test(f))))]
+                .filter((f, i, all) => !f.startsWith('theme:') || all.findIndex(x => x.startsWith('theme:')) === i)
         };
 
         const list = (value, max) => Array.isArray(value) ? value.slice(0, max) : [];
