@@ -15,7 +15,8 @@ for (const m of manager.matchAll(/\bname = "((?:[^"\\]|\\.)+)"/g)) add(m[1]);
 for (const m of manager.matchAll(/ButtonHelper\.Create(?:Numeric)?(?:<[^>]*>)?\(\s*"((?:[^"\\]|\\.)+)"/g)) add(m[1]);
 
 // Emotes are built in a loop: "Emote <TITLE>"
-const emotes = fs.readFileSync(path.join(root, 'Modules', 'Categories', 'FortniteEmotes.cs'), 'utf8');
+const movement = fs.readFileSync(path.join(root, 'Modules', 'Categories', 'Movement.cs'), 'utf8');
+const emotes = movement.slice(movement.indexOf('class FortniteEmotes'));
 for (const m of emotes.matchAll(/\bE\("((?:[^"\\]|\\.)+)"/g)) add('Emote ' + m[1]);
 add('Exit Fortnite Emotes');
 add('Stop Emote');
