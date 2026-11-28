@@ -138,6 +138,24 @@
     const perfRows = [['Menu open', oLow, oMid, oHigh], ['Menu closed', cLow, cMid, cHigh]].map(([label, a, b, c]) => ({ label, low: a, mid: b, high: c }));
     const dist = (rows, key) => rows.map(r => ({ k: r[key], c: r.c }));
 
+    // Feature adoption: share of active installs in the range that touched each feature
+    const all = d.installs.unique, f = d.features || {};
+    const share = (label, n, of = all) => ({ k: `${label} (${fmt(n)} of ${fmt(of)})`, c: pct(n, of) });
+    const adoption = [
+      share('Answered the poll', f.poll_answered || 0),
+      share('Answered the poll, of those shown it', f.poll_answered || 0, f.poll_shown || 0),
+      share('New users who watched the tutorial', d.newUsers.tutorial, d.newUsers.total),
+      share('Menu Networking on', f.menu_networking || 0),
+      share('Opened Friends', f.friends_opened || 0),
+      share('Has a friend', f.friends_has_friend || 0),
+      share('Used a friend feature', f.friends_interacted || 0),
+      share('Opened Achievements', f.achievements_opened || 0),
+      share('Opened Legacy Mods', f.legacy_opened || 0),
+      share('Used a legacy mod', f.legacy_used || 0),
+      share('Opened Detected Mods', f.detected_opened || 0),
+      share('Used a detected mod', f.detected_used || 0)
+    ];
+
     return h('div', {},
       h('div', { class: 'kpis' },
         kpi(fmt(d.installs.unique), 'Unique installs'), kpi(fmt(d.installs.today), 'Active today'),
@@ -150,12 +168,14 @@
         card('Menu versions', barList(dist(d.versions, 'k'), { valueFmt: v => v + ' installs' })),
         card('Game versions', barList(dist(d.gameVersions, 'k'), { color: '#4cc3ff', valueFmt: v => v + ' installs' })),
         card('Most used modules', barList(d.modules.top.slice(0, 20), { valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
+        card('Feature adoption (share of users)', barList(adoption, { color: '#4cd964', valueFmt: v => v + '%', max: 100 }), 'wide'),
+        card('Least used modules (used at least once)', barList(d.modules.least, { color: '#8a8f9c', valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
         card('FPS by menu state (share of time)', perfRows.every(r => !r.low && !r.mid && !r.high) ? empty() :
           stackedBars(perfRows.map(r => { const t = r.low + r.mid + r.high || 1; return { label: r.label, '<30': pct(r.low, t), '30-60': pct(r.mid, t), '>60': pct(r.high, t) }; }),
             ['<30', '30-60', '>60'], { '<30': '#ff5a5f', '30-60': '#ffc247', '>60': '#4cd964' })),
         card('Share of time under 30 FPS, per day', lineChart([{ label: '% under 30', color: '#ff5a5f', points: lowTrend }], { yFmt: v => Math.round(v) + '%' })),
         card('Errors per day', lineChart([{ label: 'Errors', color: '#ff5a5f', points: d.errors.daily.map(x => ({ x: x.day, y: x.c })) }])),
-        card('Update funnel', h('div', {}, barList([{ k: 'Started', c: funnel.started || 0 }, { k: 'Completed', c: funnel.completed || 0 }, { k: 'Failed', c: funnel.failed || 0 }], { max: Math.max(funnel.started || 0, 1) }),
+        card('Update funnel', h('div', {}, barList([{ k: 'Prompted', c: funnel.prompted || 0 }, { k: 'Accepted', c: funnel.started || 0 }, { k: 'Completed', c: funnel.completed || 0 }, { k: 'Failed', c: funnel.failed || 0 }], { max: Math.max(funnel.prompted || 0, funnel.started || 0, 1) }),
           h('div', { class: 'label' }, 'Failure steps'), table([{ title: 'Step', key: 'k' }, { title: 'Count', key: 'c', num: true }], d.updates.failures))),
         card('Patch failures (game updates break these)', table(
           [{ title: 'Patch', render: r => h('code', {}, r.k) }, { title: 'Count', key: 'c', num: true }, { title: 'Game versions', render: r => r.gv || '' }, { title: 'Last seen', key: 'last' }], d.patches)),

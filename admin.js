@@ -239,6 +239,16 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
         return viaProxy(request) ? String(request.headers['cf-connecting-ip']) : peerAddress(request) || 'unknown';
     }
 
+    // Says why a request was refused, at most once a minute per reason so a scanner cannot flood the log
+    const deniedAt = new Map();
+    function denied(reason) {
+        const now = Date.now();
+        if (now - (deniedAt.get(reason) || 0) < 60000) return;
+        deniedAt.set(reason, now);
+        if (deniedAt.size > 200) deniedAt.clear();
+        console.log(`Admin request refused: ${reason}`);
+    }
+
     function send(response, status, body, extra = {}) {
         const isString = typeof body === 'string';
         response.writeHead(status, {
@@ -415,12 +425,24 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
     const server = http.createServer(async (request, response) => {
         const ip = clientIp(request);
         try {
-            if (!allowPublic && !isPrivateAddress(peerAddress(request))) return send(response, 403, 'Forbidden');
-            if (!hostAllowed(request)) return send(response, 421, 'Misdirected Request');
+            if (!allowPublic && !isPrivateAddress(peerAddress(request))) {
+                denied(`403 peer ${peerAddress(request)} is not a private address`);
+                return send(response, 403, 'Forbidden');
+            }
+            if (!hostAllowed(request)) {
+                const cf = String(request.headers['cf-connecting-ip'] || '');
+                denied(`421 host="${String(request.headers.host || '').slice(0, 80)}" peer=${peerAddress(request)} ` +
+                    `publicHost=${publicHost || '(ADMIN_PUBLIC_HOST not set)'} trustedProxies=${trustedProxies.size ? [...trustedProxies].join('|') : '(any private peer)'} ` +
+                    `peerTrusted=${trustedPeer(request)} cf-connecting-ip=${net.isIP(cf) ? 'valid' : cf ? 'invalid' : 'missing'}`);
+                return send(response, 421, 'Misdirected Request');
+            }
 
             if (viaProxy(request)) {
                 // The public site is HTTPS only: refuse anything the edge says arrived over plain HTTP
-                if (!secureRequest(request)) return send(response, 403, 'HTTPS required');
+                if (!secureRequest(request)) {
+                    denied(`403 not https: x-forwarded-proto=${String(request.headers['x-forwarded-proto'] || 'missing').slice(0, 20)} cf-visitor=${String(request.headers['cf-visitor'] || 'missing').slice(0, 40)}`);
+                    return send(response, 403, 'HTTPS required');
+                }
                 response.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
             }
 

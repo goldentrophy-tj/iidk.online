@@ -23,12 +23,16 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 const crypto = require('crypto');
 
 const RETENTION_DAYS = 180;
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 32 * 1024;
 const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 12 }; // per client, per hour (the menu sends about 6 per hour)
 
 const STORES = new Set(['steam', 'quest', 'unknown']);
 const MODES = new Set(['pc', 'vr', 'unknown']);
-const UPDATE_EVENTS = new Set(['started', 'completed', 'failed']);
+const UPDATE_EVENTS = new Set(['prompted', 'started', 'completed', 'failed']);
+// Yes/no flags a menu install can report (the menu never sends anything but these names)
+const FEATURES = new Set(['poll_shown', 'poll_answered', 'tutorial_watched', 'new_install', 'menu_networking',
+    'friends_opened', 'friends_has_friend', 'friends_interacted', 'achievements_opened',
+    'legacy_opened', 'legacy_used', 'detected_opened', 'detected_used']);
 const PERF_BUCKETS = ['lt30', 'mid', 'gt60'];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -55,6 +59,9 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         await dbRun(`CREATE TABLE IF NOT EXISTS tel_counts (
             day TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, game_version TEXT NOT NULL, n INTEGER NOT NULL,
             PRIMARY KEY (day, kind, key, version, game_version))`);
+        await dbRun(`CREATE TABLE IF NOT EXISTS tel_features (
+            day TEXT NOT NULL, install TEXT NOT NULL, feature TEXT NOT NULL, version TEXT NOT NULL,
+            PRIMARY KEY (day, install, feature))`);
         await dbRun('CREATE INDEX IF NOT EXISTS tel_counts_kind_day ON tel_counts (kind, day)');
         await purgeOld();
         setInterval(() => purgeOld().catch(e => console.error('Telemetry purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
@@ -65,6 +72,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         const cutoff = daysAgo(RETENTION_DAYS);
         await dbRun('DELETE FROM tel_installs WHERE day < ?', [cutoff]);
         await dbRun('DELETE FROM tel_counts WHERE day < ?', [cutoff]);
+        await dbRun('DELETE FROM tel_features WHERE day < ?', [cutoff]);
     }
 
     function pruneHits() {
@@ -100,7 +108,8 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             gameVersion,
             store: STORES.has(body.store) ? body.store : 'unknown',
             mode: MODES.has(body.mode) ? body.mode : 'unknown',
-            counts: [] // { kind, key, n }
+            counts: [], // { kind, key, n }
+            features: [...new Set((Array.isArray(body.features) ? body.features.slice(0, 40) : []).filter(f => FEATURES.has(f)))]
         };
 
         const list = (value, max) => Array.isArray(value) ? value.slice(0, max) : [];
@@ -109,7 +118,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             const key = clean(e && e.key, 80), n = count(e && e.n, 100000);
             if (key && n) report.counts.push({ kind: 'error', key, n });
         }
-        for (const m of list(body.modules, 100)) {
+        for (const m of list(body.modules, 400)) {
             const key = clean(m && m.name, 64), n = count(m && m.n, 100000);
             if (key && n) report.counts.push({ kind: 'module', key, n });
         }
@@ -148,6 +157,8 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         const day = today();
         await dbRun(`INSERT OR REPLACE INTO tel_installs (day, install, version, game_version, store, mode) VALUES (?, ?, ?, ?, ?, ?)`,
             [day, report.install, report.version, report.gameVersion, report.store, report.mode]);
+        for (const feature of report.features)
+            await dbRun('INSERT OR IGNORE INTO tel_features (day, install, feature, version) VALUES (?, ?, ?, ?)', [day, report.install, feature, report.version]);
         for (const c of report.counts) {
             await dbRun(`INSERT INTO tel_counts (day, kind, key, version, game_version, n) VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT (day, kind, key, version, game_version) DO UPDATE SET n = n + excluded.n`,
@@ -170,7 +181,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             `SELECT COALESCE(${column}, 'unknown') AS k, COUNT(DISTINCT install) AS c FROM tel_installs WHERE day >= ? GROUP BY k ORDER BY c DESC LIMIT 20`, [since]);
 
         const [dau, unique, versions, gameVersions, stores, modes, versionList,
-            errors, errorsDaily, modules, perf, perfDaily, updates, updateFails, patches, moduleTotal] = await Promise.all([
+            errors, errorsDaily, modules, modulesLeast, features, newUsers, perf, perfDaily, updates, updateFails, patches, moduleTotal] = await Promise.all([
             dbAll(`SELECT day, COUNT(*) AS c FROM tel_installs WHERE day >= ?${vf} GROUP BY day ORDER BY day`, p()),
             dbGet(`SELECT COUNT(DISTINCT install) AS c FROM tel_installs WHERE day >= ?${vf}`, p()),
             distribution('version'),
@@ -181,6 +192,12 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             counts('error', "key AS k, SUM(n) AS c, COUNT(DISTINCT version) AS v, MAX(day) AS last", 'GROUP BY key', 'ORDER BY c DESC', 40),
             counts('error', 'day, SUM(n) AS c', 'GROUP BY day', 'ORDER BY day'),
             counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c DESC', 40),
+            counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c ASC, k ASC', 40),
+            dbAll(`SELECT feature AS k, COUNT(DISTINCT install) AS c FROM tel_features WHERE day >= ?${vf} GROUP BY feature`, p()),
+            // New users (a week old or less) and how many of them watched the tutorial
+            dbGet(`SELECT COUNT(DISTINCT n.install) AS total, COUNT(DISTINCT t.install) AS tutorial FROM tel_features n
+                LEFT JOIN tel_features t ON t.install = n.install AND t.feature = 'tutorial_watched' AND t.day >= ?
+                WHERE n.feature = 'new_install' AND n.day >= ?${version ? ' AND n.version = ?' : ''}`, version ? [since, since, version] : [since, since]),
             counts('perf', 'key AS k, SUM(n) AS c', 'GROUP BY key'),
             counts('perf', 'day, key AS k, SUM(n) AS c', 'GROUP BY day, key', 'ORDER BY day'),
             counts('update', 'key AS k, SUM(n) AS c', 'GROUP BY key'),
@@ -196,7 +213,9 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             installs: { unique: unique ? unique.c : 0, today: today_ ? today_.c : 0, daily: dau },
             versions, gameVersions, stores, modes, versionList: versionList.map(v => v.k),
             errors: { top: errors, daily: errorsDaily },
-            modules: { top: modules, total: moduleTotal[0] ? moduleTotal[0].c || 0 : 0 },
+            modules: { top: modules, least: modulesLeast, total: moduleTotal[0] ? moduleTotal[0].c || 0 : 0 },
+            features: Object.fromEntries(features.map(f => [f.k, f.c])),
+            newUsers: { total: newUsers ? newUsers.total : 0, tutorial: newUsers ? newUsers.tutorial : 0 },
             perf: { totals: perf, daily: perfDaily },
             updates: { funnel: updates, failures: updateFails },
             patches
