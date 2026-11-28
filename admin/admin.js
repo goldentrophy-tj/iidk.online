@@ -49,8 +49,8 @@
       const color = line.color || PALETTE[n % PALETTE.length];
       const pts = days.map((d, i) => { const p = line.points.find(q => q.x === d); return p ? [X(i), Y(p.y), p] : null; }).filter(Boolean);
       if (!pts.length) return;
-      svg.append(s('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '), fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
-      for (const [x, y, p] of pts) svg.append(s('circle', { cx: x, cy: y, r: 3.2, fill: color }, s('title', {}, `${line.label} ${p.x}: ${yFmt(p.y)}`)));
+      svg.append(s('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '), fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'miter' }));
+      for (const [x, y, p] of pts) svg.append(s('rect', { x: x - 2.5, y: y - 2.5, width: 5, height: 5, fill: color }, s('title', {}, `${line.label} ${p.x}: ${yFmt(p.y)}`)));
     });
     const wrap = h('div', {}, svg);
     if (series.length > 1) wrap.append(legend(series.map((x, n) => [x.label, x.color || PALETTE[n % PALETTE.length]])));
@@ -75,34 +75,21 @@
         const v = r[k] || 0; if (!v) continue;
         const hh = (v / max) * (H - T - B);
         y -= hh;
-        svg.append(s('rect', { x, y, width: bw, height: hh, fill: colors[k], rx: 2 }, s('title', {}, `${r.day || r.label} ${k}: ${v}`)));
+        svg.append(s('rect', { x, y, width: bw, height: hh, fill: colors[k] }, s('title', {}, `${r.day || r.label} ${k}: ${v}`)));
       }
       if (i % step === 0) svg.append(s('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, (r.day || r.label).slice(r.day ? 5 : 0)));
     });
     return h('div', {}, svg, legend(keys.map(k => [k, colors[k]])));
   }
 
-  function donut(items, { size = 170 } = {}) {
+  // Flat proportion bar plus a list with counts, used where a pie would otherwise go
+  function donut(items) {
     const total = items.reduce((t, x) => t + x.c, 0);
     if (!total) return empty();
-    const R = 60, r = 38, C = 80;
-    const svg = s('svg', { viewBox: '0 0 160 160', role: 'img', style: `max-width:${size}px;margin:0 auto` });
-    let angle = -Math.PI / 2;
-    items.forEach((it, i) => {
-      const a = (it.c / total) * Math.PI * 2;
-      const color = it.color || PALETTE[i % PALETTE.length];
-      if (items.length === 1) {
-        svg.append(s('circle', { cx: C, cy: C, r: (R + r) / 2, fill: 'none', stroke: color, 'stroke-width': R - r }, s('title', {}, `${it.k}: ${it.c}`)));
-      } else {
-        const x1 = C + R * Math.cos(angle), y1 = C + R * Math.sin(angle), x2 = C + R * Math.cos(angle + a), y2 = C + R * Math.sin(angle + a);
-        const x3 = C + r * Math.cos(angle + a), y3 = C + r * Math.sin(angle + a), x4 = C + r * Math.cos(angle), y4 = C + r * Math.sin(angle);
-        const big = a > Math.PI ? 1 : 0;
-        svg.append(s('path', { d: `M${x1} ${y1} A${R} ${R} 0 ${big} 1 ${x2} ${y2} L${x3} ${y3} A${r} ${r} 0 ${big} 0 ${x4} ${y4} Z`, fill: color }, s('title', {}, `${it.k}: ${it.c} (${pct(it.c, total)}%)`)));
-      }
-      angle += a;
-    });
-    svg.append(s('text', { x: C, y: C + 5, 'text-anchor': 'middle', style: 'font-size:15px;fill:#e8e9ee;font-weight:700' }, fmt(total)));
-    return h('div', {}, svg, legend(items.map((x, i) => [`${x.k} ${pct(x.c, total)}%`, x.color || PALETTE[i % PALETTE.length]])));
+    const color = (it, i) => it.color || PALETTE[i % PALETTE.length];
+    return h('div', {},
+      h('div', { class: 'share' }, items.map((it, i) => h('div', { style: `width:${(it.c / total) * 100}%;background:${color(it, i)}`, title: `${it.k}: ${it.c}` }))),
+      h('div', { class: 'shares' }, items.map((it, i) => h('div', {}, h('i', { style: 'background:' + color(it, i) }), it.k, h('b', {}, `${fmt(it.c)}  ${pct(it.c, total)}%`)))));
   }
 
   function barList(rows, { color, valueFmt = fmt, max } = {}) {
@@ -159,7 +146,7 @@
         kpi(funnel.started ? pct(funnel.completed || 0, funnel.started) + '%' : 'n/a', 'Update success')),
       h('div', { class: 'grid' },
         card('Daily active installs', lineChart([{ label: 'Installs', points: d.installs.daily.map(x => ({ x: x.day, y: x.c })) }]), 'two'),
-        card('Platform', h('div', {}, donut(dist(d.stores, 'k')), h('div', { class: 'label' }, 'Mode'), donut(dist(d.modes, 'k'), { size: 130 })), 'third'),
+        card('Platform', h('div', {}, donut(dist(d.stores, 'k')), h('div', { class: 'label' }, 'Mode'), donut(dist(d.modes, 'k'))), 'third'),
         card('Menu versions', barList(dist(d.versions, 'k'), { valueFmt: v => v + ' installs' })),
         card('Game versions', barList(dist(d.gameVersions, 'k'), { color: '#4cc3ff', valueFmt: v => v + ' installs' })),
         card('Most used modules', barList(d.modules.top.slice(0, 20), { valueFmt: v => fmt(v) + ' toggles' }), 'wide'),

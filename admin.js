@@ -56,11 +56,15 @@ const assets = {
     '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
     '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8' },
     '/admin.js': { file: 'admin.js', type: 'text/javascript; charset=utf-8' },
-    '/admin.css': { file: 'admin.css', type: 'text/css; charset=utf-8' }
+    '/admin.css': { file: 'admin.css', type: 'text/css; charset=utf-8' },
+    '/fonts/plex-sans-400.woff2': { file: 'fonts/ibm-plex-sans-latin-400-normal.woff2', type: 'font/woff2' },
+    '/fonts/plex-sans-600.woff2': { file: 'fonts/ibm-plex-sans-latin-600-normal.woff2', type: 'font/woff2' },
+    '/fonts/plex-mono-400.woff2': { file: 'fonts/ibm-plex-mono-latin-400-normal.woff2', type: 'font/woff2' },
+    '/fonts/plex-mono-500.woff2': { file: 'fonts/ibm-plex-mono-latin-500-normal.woff2', type: 'font/woff2' }
 };
 
 const securityHeaders = {
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
