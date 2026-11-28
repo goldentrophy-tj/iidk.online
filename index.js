@@ -1010,6 +1010,14 @@ async function removeFriend(requesterHash, targetHash) {
     }
 }
 
+// One-time download links for menu builds: token -> { data, name, expires }
+const BUILD_MAX_BYTES = 64 * 1024 * 1024;
+const BUILD_TTL_MS = 10 * 60 * 1000;
+const builds = new Map();
+setInterval(() => {
+    for (const [token, build] of builds) if (build.expires < Date.now()) builds.delete(token);
+}, 60 * 1000).unref();
+
 function readRequestBody(request, maxBytes = 12 * 1024) {
     return new Promise((resolve, reject) => {
         let body = '';
@@ -1279,6 +1287,29 @@ const server = http.createServer(async (request, response) => {
                 console.error('Installer fetch failed:', error.message);
                 response.writeHead(502, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 502 }));
             }
+        } else if (request.method === 'PUT' && /^\/builds\/[a-f0-9]{32,64}$/.test(request.url)) {
+            // The bot uploads a built menu here, keyed by a random token. Needs SECRET_KEY, held in memory only.
+            if (!secretKey || request.headers['x-key'] !== secretKey) { response.writeHead(401).end(); return; }
+            const chunks = [];
+            let size = 0;
+            for await (const chunk of request) {
+                size += chunk.length;
+                if (size > BUILD_MAX_BYTES) { response.writeHead(413).end(); request.destroy(); return; }
+                chunks.push(chunk);
+            }
+            let name = String(request.headers['x-filename'] || 'menu.zip').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+            builds.set(request.url.slice(8), { data: Buffer.concat(chunks), name, expires: Date.now() + BUILD_TTL_MS });
+            response.writeHead(204).end();
+        } else if (request.method === 'GET' && /^\/builds\/[a-f0-9]{32,64}$/.test(request.url)) {
+            // One use only: the file is gone as soon as it starts downloading.
+            const token = request.url.slice(8);
+            const build = builds.get(token);
+            builds.delete(token);
+            if (!build || build.expires < Date.now()) { response.writeHead(404, { 'Content-Type': 'text/plain' }).end('This link has expired or was already used.'); return; }
+            response.writeHead(200, {
+                'Content-Type': 'application/zip', 'Content-Length': build.data.length, 'Cache-Control': 'no-store',
+                'Content-Disposition': `attachment; filename="${build.name}"`, 'X-Content-Type-Options': 'nosniff'
+            }).end(build.data);
         } else if (request.method === 'GET' && request.url === '/license') {
             const license = await fsp.readFile(require('path').join(__dirname, 'LICENSE'), 'utf8');
             response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(license);
