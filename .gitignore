@@ -13,3 +13,4 @@ cache/
 admin-auth.json
 admin-credentials.txt
 admin-totp.txt
+hash.key

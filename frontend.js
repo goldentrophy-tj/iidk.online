@@ -85,13 +85,17 @@ async function resolveFile(rawUrl) {
     const list = candidates(rawUrl);
     if (!list) return null;
     for (const rel of list) {
+        let handle;
         try {
             const real = await fs.promises.realpath(path.join(root, rel)); // Also resolves symlinks
             if (!real.startsWith(root + path.sep)) continue;
             const type = mimeTypes[path.extname(real).toLowerCase()];
-            const stat = await fs.promises.stat(real);
-            if (type && stat.isFile()) return { real, type, size: stat.size };
+            if (!type) continue;
+            handle = await fs.promises.open(real, 'r');
+            const stat = await handle.stat();
+            if (stat.isFile()) return { real, type, size: stat.size, handle };
         } catch { /* try the next candidate */ }
+        if (handle) await handle.close().catch(() => {});
     }
     return null;
 }
@@ -103,8 +107,8 @@ async function serveStatic(request, response) {
     if (!file) return false;
     const extra = downloadExtensions.has(path.extname(file.real).toLowerCase()) ? { 'Content-Disposition': `attachment; filename="${path.basename(file.real)}"` } : {};
     response.writeHead(200, { ...securityHeaders, ...extra, 'Content-Type': file.type, 'Content-Length': file.size, 'Cache-Control': 'public, max-age=300' });
-    if (request.method === 'HEAD') { response.end(); return true; }
-    fs.createReadStream(file.real).on('error', () => response.destroy()).pipe(response);
+    if (request.method === 'HEAD') { await file.handle.close().catch(() => {}); response.end(); return true; }
+    file.handle.createReadStream().on('error', () => response.destroy()).pipe(response);
     return true;
 }
 

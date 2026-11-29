@@ -68,6 +68,17 @@ db.on('profile', (sql, time) => {
 let banWebhook = process.env.BANDATA_WEBHOOK_URL || ''; // Not use
 let secretKey = process.env.SECRET_KEY || '';
 let hashKey = process.env.HASH_KEY || '';
+if (!hashKey) {
+    const keyFile = require('path').join(__dirname, 'hash.key');
+    try {
+        hashKey = require('fs').readFileSync(keyFile, 'utf8').trim();
+    } catch { }
+    if (hashKey.length < 32) {
+        hashKey = require('crypto').randomBytes(32).toString('hex');
+        require('fs').writeFileSync(keyFile, hashKey, { mode: 0o600 });
+        console.warn('HASH_KEY is not set: generated one in hash.key. Set HASH_KEY to keep identity hashes stable across machines.');
+    }
+}
 let voteData = { "a-votes": [], "b-votes": [] };
 let serverData = '{"error":"No data available"}';
 let playerIdMap = {};
@@ -331,7 +342,7 @@ function identityOf(request, ipAddress) {
     return hashIp(ipAddress);
 }
 
-function hashIp(ipAddress) { // TODO: add a salt
+function hashIp(ipAddress) {
     const hashValue = crypto.createHmac('sha256', hashKey).update(ipAddress).digest();
     return hashValue.toString('hex');
 }
@@ -1172,6 +1183,18 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(429, { 'Retry-After': '60' }).end(); return;
         }
 
+        if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS') {
+            const site = request.headers['sec-fetch-site'];
+            const origin = request.headers.origin;
+            let crossSite = site !== undefined && site !== 'same-origin' && site !== 'none';
+            if (origin !== undefined) {
+                try { crossSite = crossSite || new URL(origin).host.toLowerCase() !== (request.headers.host || '').toLowerCase(); } catch { crossSite = true; }
+            }
+            if (crossSite) {
+                response.writeHead(403).end(JSON.stringify({ status: 403 })); return;
+            }
+        }
+
         console.log(`${ipHash} ${request.method} ${request.url}`);
 
         if (request.method === 'POST' && request.url === '/reportban') {
@@ -1258,7 +1281,7 @@ const server = http.createServer(async (request, response) => {
             }
             voteIntervals[clientIp] = Date.now();
             const { option } = await readRequestBody(request);
-            const success = await addVote(option, ipHash);
+            const success = await addVote(option, hashIp(clientIp));
             if (success) {
                 response.writeHead(200, { 'Content-Type': 'application/json' }).end(getVoteCounts());
             } else {
