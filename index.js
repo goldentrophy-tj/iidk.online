@@ -322,6 +322,15 @@ function getVoteCounts() {
     });
 }
 
+// Who a friends request or socket belongs to: the install's key if it sent one (so a shared VPN address is not one person),
+// otherwise the address, which is what older menus rely on. The key is only ever stored as a hash.
+function identityOf(request, ipAddress) {
+    const key = request.headers['x-iis-key'];
+    if (typeof key === 'string' && /^[A-Za-z0-9]{32,64}$/.test(key))
+        return crypto.createHmac('sha256', hashKey).update('friends:' + key).digest('hex');
+    return hashIp(ipAddress);
+}
+
 function hashIp(ipAddress) { // TODO: add a salt
     const hashValue = crypto.createHmac('sha256', hashKey).update(ipAddress).digest();
     return hashValue.toString('hex');
@@ -1157,7 +1166,7 @@ const TTS_MAX_CONCURRENT = 3, TTS_PER_MINUTE = 60;
 const server = http.createServer(async (request, response) => {
     try {
         const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
-        const ipHash = hashIp(clientIp);
+        const ipHash = identityOf(request, clientIp);
 
         if (!requestAllowed(clientIp)) {
             response.writeHead(429, { 'Retry-After': '60' }).end(); return;
@@ -1447,12 +1456,12 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(501, { 'Content-Type': 'application/json' }).end(JSON.stringify({ "translation": "This endpoint has been disabled. Switch to the official Google Translate API or wait for an application update." }));
         } else if (request.method === 'GET' && request.url === "/getfriends") {
             try {
-                if (friendFetchTimes[clientIp] && Date.now() - friendFetchTimes[clientIp] < 29000) {
+                if (friendFetchTimes[ipHash] && Date.now() - friendFetchTimes[ipHash] < 29000) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendFetchTimes[clientIp] = Date.now();
+                friendFetchTimes[ipHash] = Date.now();
 
                 const data = await readRequestBody(request);
                 let target = ipHash;
@@ -1485,12 +1494,12 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === "/frienduser") {
             try {
-                if (friendChangeTimes[clientIp] && Date.now() - friendChangeTimes[clientIp] < 1000) {
+                if (friendChangeTimes[ipHash] && Date.now() - friendChangeTimes[ipHash] < 1000) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendChangeTimes[clientIp] = Date.now();
+                friendChangeTimes[ipHash] = Date.now();
 
                 if (bannedIps[clientIp] && Date.now() - bannedIps[clientIp] < 1800000) {
                     response.writeHead(403, { 'Content-Type': 'application/json' })
@@ -1553,12 +1562,12 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === "/unfrienduser") {
             try {
-                if (friendChangeTimes[clientIp] && Date.now() - friendChangeTimes[clientIp] < 1000) {
+                if (friendChangeTimes[ipHash] && Date.now() - friendChangeTimes[ipHash] < 1000) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendChangeTimes[clientIp] = Date.now();
+                friendChangeTimes[ipHash] = Date.now();
 
                 if (bannedIps[clientIp] && Date.now() - bannedIps[clientIp] < 1800000) {
                     response.writeHead(403, { 'Content-Type': 'application/json' })
@@ -1638,14 +1647,14 @@ function checkOnline(ipHash) {
 
 wsServer.on('connection', (socket, request) => {
     const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
-    const ipHash = hashIp(clientIp);
+    const ipHash = identityOf(request, clientIp);
 
     if (connectedClients.size >= MAX_SOCKETS) {
         socket.close(1013, "Server is full");
         return;
     }
 
-    if (connectIntervals[clientIp] && Date.now() - connectIntervals[clientIp] < 10000) {
+    if (connectIntervals[ipHash] && Date.now() - connectIntervals[ipHash] < 10000) {
         socket.close(1008, "Please wait before reconnecting to the WebSocket");
         return;
     }
@@ -1655,15 +1664,15 @@ wsServer.on('connection', (socket, request) => {
         return;
     }
 
-    connectIntervals[clientIp] = Date.now();
+    connectIntervals[ipHash] = Date.now();
 
     connectedClients.set(ipHash, socket);
     console.log(`Client connected: ${ipHash} (#${connectedClients.size})`);
 
     socket.on('message', async message => {
         try {
-            if (socketIntervals[clientIp] && Date.now() - socketIntervals[clientIp] < 2500) return;
-            socketIntervals[clientIp] = Date.now();
+            if (socketIntervals[ipHash] && Date.now() - socketIntervals[ipHash] < 2500) return;
+            socketIntervals[ipHash] = Date.now();
 
             const data = JSON.parse(message.toString());
             const command = data.command;
