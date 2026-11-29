@@ -23,6 +23,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 const crypto = require('crypto');
 
 const RETENTION_DAYS = 180;
+const ERROR_EXPIRY_DAYS = 3;
 const MAX_BODY_BYTES = 32 * 1024;
 const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 12 }; // per client, per hour (the menu sends about 6 per hour)
 
@@ -78,6 +79,8 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         await dbRun('DELETE FROM tel_installs WHERE day < ?', [cutoff]);
         await dbRun('DELETE FROM tel_counts WHERE day < ?', [cutoff]);
         await dbRun('DELETE FROM tel_features WHERE day < ?', [cutoff]);
+        await dbRun(`DELETE FROM tel_counts WHERE kind = 'error' AND key IN (
+            SELECT key FROM tel_counts WHERE kind = 'error' GROUP BY key HAVING MAX(day) < ?)`, [daysAgo(ERROR_EXPIRY_DAYS)]);
     }
 
     function pruneHits() {
@@ -207,7 +210,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             distribution('store'),
             distribution('mode'),
             dbAll(`SELECT version AS k, MAX(day) AS last FROM tel_installs WHERE day >= ? GROUP BY version ORDER BY last DESC, version DESC LIMIT 30`, [daysAgo(RETENTION_DAYS)]),
-            counts('error', "key AS k, SUM(n) AS c, COUNT(DISTINCT version) AS v, MAX(day) AS last", 'GROUP BY key', 'ORDER BY c DESC', 40),
+            counts('error', "key AS k, SUM(n) AS c, COUNT(DISTINCT version) AS v, MAX(day) AS last", `GROUP BY key HAVING MAX(day) >= '${daysAgo(ERROR_EXPIRY_DAYS)}'`, 'ORDER BY c DESC', 40),
             counts('error', 'day, SUM(n) AS c', 'GROUP BY day', 'ORDER BY day'),
             counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c DESC', 40),
             counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c ASC, k ASC', 40),
