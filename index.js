@@ -83,6 +83,7 @@ const { createTelemetry } = require('./telemetry');
 const { createCrashes } = require('./crashes');
 const telemetry = createTelemetry({ dbRun, dbAll, dbGet, hashKey });
 const crashes = createCrashes({ dbRun, dbAll, dbGet, hashKey });
+const installGate = require('./installGate').createInstallGate();
 let adminServer = null;
 
 async function initFriendDb() {
@@ -1184,6 +1185,10 @@ const server = http.createServer(async (request, response) => {
             const report = handler.validate(body);
             if (!report) {
                 response.writeHead(400).end(); return;
+            }
+            // One address cannot report as a crowd of installs, and one install cannot report more often than the menu does
+            if (!installGate.admit(clientIp, report.install, handler === telemetry ? 'telemetry' : 'crash')) {
+                response.writeHead(429, { 'Retry-After': '3600' }).end(); return;
             }
             await handler.record(report);
             response.writeHead(204).end();

@@ -39,3 +39,17 @@ const report = telemetry.validate({
 console.log(report.counts.filter(c => c.kind === 'module' || c.kind === 'active'));
 
 if (slowest > 500) { console.error('FAIL: scrub is too slow'); process.exit(1); }
+
+// One address cannot pass itself off as many installs
+const { createInstallGate, LIMITS } = require('../installGate');
+const gate = createInstallGate();
+let admitted = 0;
+for (let i = 0; i < 10; i++) if (gate.admit('1.2.3.4', 'install-' + i, 'telemetry')) admitted++;
+console.log(`10 installs from one address: ${admitted} admitted (limit ${LIMITS.installsPerAddressHour} per hour)`);
+let repeats = 0;
+for (let i = 0; i < 20; i++) if (gate.admit('5.6.7.8', 'same-install', 'telemetry')) repeats++;
+console.log(`20 reports from one install: ${repeats} admitted (limit ${LIMITS.reportsPerInstallHour.telemetry} per hour)`);
+let hops = 0;
+for (let i = 0; i < 10; i++) if (gate.admit('9.9.9.' + i, 'hopper', 'telemetry')) hops++;
+console.log(`one install from 10 addresses: ${hops} admitted (limit ${LIMITS.addressesPerInstallDay})`);
+if (admitted !== LIMITS.installsPerAddressHour || repeats !== LIMITS.reportsPerInstallHour.telemetry || hops !== LIMITS.addressesPerInstallDay) { console.error('install gate limits are wrong'); process.exit(1); }
