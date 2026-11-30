@@ -27,6 +27,7 @@ const https = require('https');
 const fsp = require('fs').promises;
 const ws = require('ws');
 const crypto = require('crypto');
+const net = require('net');
 const { exec, execFile, spawn } = require('child_process');
 const util = require('util');
 const sqlite3 = require("sqlite3").verbose();
@@ -1076,6 +1077,34 @@ function readRequestBody(request, maxBytes = 12 * 1024, timeoutMs = 10000) {
     });
 }
 
+// ---- Client address ----
+// CF-Connecting-IP is only believed when the connection itself comes from Cloudflare, a private or loopback address (a tunnel or
+// reverse proxy on this network) or an address in TRUSTED_PROXIES. Anyone reaching the server directly is identified by the address
+// they really connect from, so they cannot pick the address that rate limits, bans and identities are derived from.
+const trustedPeers = new net.BlockList();
+for (const range of ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+    '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14',
+    '172.64.0.0/13', '131.0.72.0/22', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10'])
+    trustedPeers.addSubnet(range.split('/')[0], Number(range.split('/')[1]), 'ipv4');
+for (const range of ['2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32', 'fc00::/7', 'fe80::/10'])
+    trustedPeers.addSubnet(range.split('/')[0], Number(range.split('/')[1]), 'ipv6');
+trustedPeers.addAddress('::1', 'ipv6');
+for (const entry of (process.env.TRUSTED_PROXIES || '').split(',').map(e => e.trim()).filter(Boolean)) {
+    const [address, bits] = entry.split('/');
+    const family = net.isIP(address) === 6 ? 'ipv6' : 'ipv4';
+    if (net.isIP(address) === 0) continue;
+    if (bits === undefined) trustedPeers.addAddress(address, family); else trustedPeers.addSubnet(address, Number(bits), family);
+}
+
+function realClientIp(request) {
+    const peer = String(request.socket.remoteAddress || '').replace(/^::ffff:/i, '');
+    const family = net.isIP(peer);
+    const header = String(request.headers['cf-connecting-ip'] || '').trim();
+    if (family !== 0 && net.isIP(header) !== 0 && trustedPeers.check(peer, family === 6 ? 'ipv6' : 'ipv4'))
+        return header;
+    return peer || 'unknown';
+}
+
 // ---- Installer proxy: fetched live from the menu repo, cached on disk ----
 const installerBase = 'https://tianjo.cc/goldentrophy/iis.Stupid.Menu/raw/branch/master/Resources/Installer/';
 const installers = {
@@ -1092,7 +1121,13 @@ function fetchBuffer(url, redirects = 3) {
         const request = https.get(url, { timeout: 10000 }, response => {
             if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location && redirects > 0) {
                 response.resume();
-                resolve(fetchBuffer(new URL(response.headers.location, url).href, redirects - 1));
+                let next;
+                try { next = new URL(response.headers.location, url); } catch { reject(new Error('Bad redirect')); return; }
+                if (next.protocol !== 'https:' || next.host !== new URL(installerBase).host) {
+                    reject(new Error('Refusing redirect to ' + next.host));
+                    return;
+                }
+                resolve(fetchBuffer(next.href, redirects - 1));
                 return;
             }
             if (response.statusCode !== 200) {
@@ -1142,30 +1177,26 @@ function getInstaller(file) {
 }
 
 // ---- Request limiter: applies to every HTTP route before anything is read or stored ----
-// The client address comes from a header that anyone who can reach the server directly can set, so a per-address limit alone is not
-// enough. The whole server is capped per minute as well, and so is the number of new addresses it will start tracking, which also
-// keeps the per-address tables below from growing without limit.
-const REQUEST_LIMITS = { windowMs: 60000, perAddress: 240, total: 12000, newAddresses: 3000 };
-const requestWindow = { start: Date.now(), total: 0, newAddresses: 0, addresses: new Map() };
+// Per address only: the address is the real peer (or Cloudflare's header for a trusted peer, see realClientIp), so one flooding address
+// cannot use up the allowance of everyone else. IPv6 addresses count per /64, since one customer holds a whole /64.
+const REQUEST_LIMITS = { windowMs: 60000, perAddress: 240 };
+const requestWindow = { start: Date.now(), addresses: new Map() };
+
+function limiterKey(address) {
+    if (net.isIPv6(address)) return address.split(':').slice(0, 4).join(':');
+    return address;
+}
 
 function requestAllowed(address) {
     const now = Date.now();
     if (now - requestWindow.start >= REQUEST_LIMITS.windowMs) {
-        requestWindow.start = now; requestWindow.total = 0; requestWindow.newAddresses = 0; requestWindow.addresses.clear();
+        requestWindow.start = now; requestWindow.addresses.clear();
     }
 
-    if (requestWindow.total >= REQUEST_LIMITS.total) return false;
-
-    let count = requestWindow.addresses.get(address);
-    if (count === undefined) {
-        if (requestWindow.newAddresses >= REQUEST_LIMITS.newAddresses) return false;
-        requestWindow.newAddresses++;
-        count = 0;
-    }
+    const key = limiterKey(address);
+    const count = requestWindow.addresses.get(key) || 0;
     if (count >= REQUEST_LIMITS.perAddress) return false;
-
-    requestWindow.addresses.set(address, count + 1);
-    requestWindow.total++;
+    requestWindow.addresses.set(key, count + 1);
     return true;
 }
 
@@ -1176,7 +1207,7 @@ const TTS_MAX_CONCURRENT = 3, TTS_PER_MINUTE = 60;
 
 const server = http.createServer(async (request, response) => {
     try {
-        const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+        const clientIp = realClientIp(request);
         const ipHash = identityOf(request, clientIp);
 
         if (!requestAllowed(clientIp)) {
@@ -1669,7 +1700,7 @@ function checkOnline(ipHash) {
 }
 
 wsServer.on('connection', (socket, request) => {
-    const clientIp = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+    const clientIp = realClientIp(request);
     const ipHash = identityOf(request, clientIp);
 
     if (connectedClients.size >= MAX_SOCKETS) {
@@ -1831,11 +1862,12 @@ async function checkForUpdates() {
         await runGit('fetch', '--quiet');
         if (parseInt(await runGit('rev-list', '--count', 'HEAD..@{u}'), 10) === 0) return false;
         const changedFiles = (await runGit('diff', '--name-only', 'HEAD', '@{u}')).split('\n');
+        if (process.env.UPDATE_REQUIRE_SIGNED === '1') await runGit('verify-commit', '@{u}');
         await runGit('pull', '--ff-only', '--quiet');
         console.log('Pulled updates');
         if (changedFiles.includes('package.json')) {
             console.log('package.json changed, running npm install');
-            await execAsync('npm install', { cwd: __dirname });
+            await execAsync('npm install --ignore-scripts --no-audit --no-fund', { cwd: __dirname });
         }
         return true;
     } finally {
