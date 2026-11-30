@@ -1,184 +1,483 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ii's Stupid Menu² - Free open-source Gorilla Tag mod menu</title>
-<meta name="description" content="ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.">
-<meta name="robots" content="index, follow, max-image-preview:large">
-<meta name="theme-color" content="#ff8000">
-<link rel="canonical" href="https://iidk.online/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="ii's Stupid Menu">
-<meta property="og:title" content="ii's Stupid Menu² - Free open-source Gorilla Tag mod menu">
-<meta property="og:description" content="ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.">
-<meta property="og:url" content="https://iidk.online/">
-<meta property="og:image" content="https://iidk.online/logo.png">
-<meta property="og:locale" content="en_US">
-<meta property="og:image:width" content="398">
-<meta property="og:image:height" content="385">
-<meta property="og:image:alt" content="ii's Stupid Menu logo">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="ii's Stupid Menu² - Free open-source Gorilla Tag mod menu">
-<meta name="twitter:description" content="ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.">
-<meta name="twitter:image" content="https://iidk.online/logo.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://iidk.online/#website","url":"https://iidk.online/","name":"ii's Stupid Menu","inLanguage":"en","publisher":{"@id":"https://iidk.online/#org"}},{"@type":"Organization","@id":"https://iidk.online/#org","name":"Goldentrophy Software","url":"https://iidk.online/","logo":"https://iidk.online/logo.png"},{"@type":"SoftwareApplication","name":"ii's Stupid Menu²","description":"ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.","url":"https://iidk.online/","image":"https://iidk.online/logo.png","applicationCategory":"GameApplication","operatingSystem":"Windows, Linux","isAccessibleForFree":true,"license":"https://www.gnu.org/licenses/gpl-3.0.html","codeRepository":"https://tianjo.cc/goldentrophy/iis.Stupid.Menu","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://iidk.online/#org"}}]}</script>
-<link rel="icon" type="image/png" href="/icon.png">
-<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home.css">
-<script src="/home.js" defer></script>
-<script src="/stats.js" defer></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ii's Stupid Menu²</title>
+    <link rel="icon" type="image/png" href="/icon.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <style>
+@import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Noto+Color+Emoji&family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&family=Rubik:ital,wght@0,300..900;1,300..900&display=swap');
+
+#particles-js {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    opacity: 0.3;
+}
+</style>
 </head>
-<body>
-<svg class="sprite" aria-hidden="true" focusable="false">
-  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
-  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19L12 4zM12 10v4.5M12 17.6v.01"/></symbol>
-  <symbol id="i-no" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-</svg>
+<body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
+    <div id="particles-js"></div>
 
-<header class="hero">
-<div class="wrap hero-inner">
-<img class="mark" src="/logo.png" alt="" width="398" height="385">
-<h1>ii's Stupid Menu<sup>^2</sup></h1>
-<p class="lede">A feature-packed, open-source mod menu for Gorilla Tag with over 2000 mods. Why settle for boring when you can have <span class="stupid">stupidly good</span>?</p>
-<div class="actions">
-  <a class="btn primary" href="#installation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download</a>
-  <a class="btn" href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-12 2-12 6"/></svg>Source code</a>
-  <a class="btn" href="/discord"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M12 5.4c-.5 0-1 0-1.5.1l-.5-1.2C9 4.4 7 5 5 6.5 3.2 9.5 2.3 13.9 2.5 17.9 4 19 5.5 19.7 7.2 20.1l1-1.6c-.5-.2-1-.4-1.4-.7l.3-.2c2.9 1.3 6.9 1.3 9.8 0l.3.2c-.4.3-.9.5-1.4.7l1 1.6c1.7-.4 3.2-1.1 4.7-2.2.2-4-.7-8.4-2.5-11.4C17 5 15 4.4 14 4.3l-.5 1.2c-.5-.1-1-.1-1.5-.1ZM9 10.9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2ZM15 10.9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z"/></svg>Discord</a>
-  <a class="btn" href="https://www.patreon.com/iiDk"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="15" cy="9.5" r="6.5"/><rect x="2" y="3" width="3.6" height="18"/></svg>Support</a>
-</div>
-<p class="scroll-hint"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></svg>You can in fact scroll down<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></svg></p>
-</div>
-</header>
+    <div>
 
-<main class="wrap">
+        <div class="min-h-screen items-center justify-center p-4">
+            <div class="mx-auto max-w-5xl px-0 md:px-4">
+                <div class="pt-10"></div>
+              <div class="flex flex-col justify-center items-center">
+                             <center></center> <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/icon.png" width="200">
+                <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/title.png" width="350">
+              </div>          
+              
 
-<section id="installation">
-<h2>Installation</h2>
-<div class="body">
-<div class="installer">
-  <div class="panels">
-    <div id="tab-windows" role="tabpanel" aria-labelledby="t-windows">
-      <p>Download the installer and run it.</p>
-      <a class="btn primary" href="/win" download="installer.bat"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download installer.bat</a>
-    </div>
-    <div id="tab-linux" role="tabpanel" aria-labelledby="t-linux">
-      <p>Run this in a terminal. It needs <code>curl</code>, <code>jq</code> and <code>unzip</code>.</p>
-      <button type="button" class="cmd" data-copy><code>curl -fsSL https://iidk.online/lx | bash</code><span class="copy-label">Click to copy</span></button>
-    </div>
-    <div id="tab-powershell" role="tabpanel" aria-labelledby="t-powershell">
-      <p>Paste this into PowerShell.</p>
-      <button type="button" class="cmd" data-copy><code>irm https://iidk.online/ps | iex</code><span class="copy-label">Click to copy</span></button>
-    </div>
-    <div id="tab-manual" role="tabpanel" aria-labelledby="t-manual">
-      <p>Download the latest release and put it in your plugins folder.</p>
-      <a class="btn primary" id="dll-link" href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/releases/latest"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download DLL</a>
-    </div>
+                    <div class="md:col-span-1 flex flex-col">
+
+                <div class="pt-2"></div>
+
+                <div class="bg-gray-800 p-2 md:p-1 rounded-sm drop-shadow text-center flex flex-wrap justify-center gap-1 text-white">
+                A feature-packed, open source menu for <b>Gorilla Tag</b>  with over 2000 mods. Why settle for something boring when you can have something <span class="text-orange-400">stupidly good</span>?
+                      </div>
+
+                <div class="items-center justify-center text-center">
+                    <div class="pt-4">
+                    
+                    </div>
+                  <a href="#download"><button class="bg-orange-400 hover:bg-orange-500 text-white font-bold py-2 px-4 rounded-sm transition-all active:border-2 active:border-orange-200">
+  <i class="fa-solid fa-download"></i> Download
+</button></a>
+                                    <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu"><button class="border border-gray-500 text-white font-bold py-2 px-4 rounded-sm hover:border-gray-300 transition-all">
+  <i class="fa-brands fa-git-alt"></i> Source Code
+                  </button></a>
+      <a href="https://discord.gg/iidk2"><button class="border border-gray-500 text-white font-bold py-2 px-4 rounded-sm hover:border-gray-300 transition-all">
+  <i class="fa-brands fa-discord"></i> Discord
+        </button></a>
+      <a href="https://patreon.com/iidk"><button class="border border-gray-500 text-white font-bold py-2 px-4 rounded-sm hover:border-gray-300 transition-all">
+  <i class="fa-brands fa-patreon"></i> Support
+        </button></a>
+            </div>
+                      <div class="pt-16" id="download"></div>
+                 <p class="text-2xl font-bold text-center text-white">
+                   Installation
+                 </p>
+                 <div class="pt-2">
+                 </div>
+                 
+                                 <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+                 <p class="text-xl font-bold text-white">
+                   Windows
+                 </p>
+                   <p>
+                     Download <a href="https://iidk.online/win" class="text-orange-400"><u>the installer</u></a> and run it. Alternatively, you can use <a href="https://tianjo.cc/goldentrophy/MonkeModManager" class="text-orange-400"><u>Monke Mod Manager</u></a> or PowerShell, which is listed below.
+                                   </p>
+                                   <hr class="opacity-0 pt-3">
+                                   <p class="text-xl font-bold text-white">
+                                     Linux
+                                   </p>
+                                   <p>
+                                     Run this in the terminal <span class="opacity-50">(curl, jq, and unzip required!)</span>
+                                   </p>
+                                   <p class="bg-gray-800 p-2 rounded-sm">
+                                     <code>curl -fsSL https://iidk.online/lx | bash</code>
+                                   </p>
+                                                                      <hr class="opacity-0 pt-3">
+                                   <p class="text-xl font-bold text-white">
+                                     PowerShell
+                                   </p>
+                                   <p>
+                                     Paste this into PowerShell.
+                                   </p>
+                                   <p class="bg-gray-800 p-2 rounded-sm">
+                                     <code>irm https://iidk.online/ps | iex</code>
+                                   </p>
+                                                                      <hr class="opacity-0 pt-3">
+                                   <p class="text-xl font-bold text-white">
+                                     Manual
+                                   </p>
+                                   <p>
+                                     <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/releases/download/latest/iis_Stupid_Menu.dll" class="text-orange-400"><u>Download the DLL</u></a> and put it in your BepInEx plugins folder. If you are building from source, <b>set your GamePath in Directory.Build.props</b>, then build the project. The DLL goes straight into your plugins folder.
+                                   </p>
+                                                                      
+                                   <p class="py-2 opacity-60 text-sm">
+                                     By downloading the menu, you are agreeing to the <a href="https://iidk.online/policy" class="text-orange-400"><u>Privacy Policy.</u></a>
+                                   </p>
+                      </div>
+                      </div>
+              <div class="pt-10">
+                 <p class="text-2xl font-bold text-center text-white">
+                   Why open source?
+                 </p>
+                 <div class="pt-2">
+                 </div>
+                                                                         <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+                <p>
+                  Modding used to be about sharing, learning, and improving together. This menu is open source so anyone can learn how mod menus work, try new ideas, and contribute. <i>No, paywalls, secrets, or malware.</i> If you don't trust the menu, <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu" class="text-orange-400"><u>you can view the source code for yourself on Tianjo.</u></a></p>
+                  <p class="py-3">
+                    It is licensed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" class="text-orange-400"><u>GPL-3.0</u></a>: projects that use it's code must stay open source and give credit.
+       </p>
+
+                </div>
+                      <div class="pt-10">
+                 <p class="text-2xl font-bold text-center text-white">
+                   Compatibility
+                 </p>
+                 <div class="pt-2">
+                 </div>
+                        
+
+<div class="relative overflow-x-auto bg-neutral-primary-soft shadow-xs rounded-base">
+    <table class="w-full text-sm text-left rtl:text-right text-body text-white drop-shadow">
+        <thead class="text-sm text-body bg-gray-600 rounded-t-sm">
+            <tr>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Operating system
+                </th>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Fonts
+                </th>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Images
+                </th>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Videos
+                </th>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Sound
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    <i class="fa-brands fa-windows"></i> Windows 10
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+            <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    <i class="fa-brands fa-windows"></i> Windows 11
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+            <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    <i class="fa-brands fa-apple"></i> macOS
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+          <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    <i class="fa-brands fa-linux"></i> Linux
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+        </tbody>
+    </table>
+  <div class="pt-2">
+    
   </div>
-  <div class="tabs" role="tablist" aria-label="Installer type">
-    <button type="button" role="tab" id="t-windows" aria-controls="tab-windows"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="3" y="3" width="8.5" height="8.5"/><rect x="12.5" y="3" width="8.5" height="8.5"/><rect x="3" y="12.5" width="8.5" height="8.5"/><rect x="12.5" y="12.5" width="8.5" height="8.5"/></svg>Windows</button>
-    <button type="button" role="tab" id="t-linux" aria-controls="tab-linux"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Linux</button>
-    <button type="button" role="tab" id="t-powershell" aria-controls="tab-powershell"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M7 9l4 3-4 3M13 15h4"/></svg>PowerShell</button>
-    <button type="button" role="tab" id="t-manual" aria-controls="tab-manual"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5zM14 3v5h5"/></svg>Manual</button>
+  <div class="border-l-4 border-gray-600 text-gray-400 p-2 rounded-sm drop-shadow" role="alert">
+  <p>✅ Works as intended ; ⚠️ Limited functionality ; ❌ Not functional ; ❔ Untested</p>
+</div>
+                      <div class="pt-10">
+                 <p class="text-2xl font-bold text-center text-white">
+                   Headset Compatibility
+                 </p>
+                 <div class="pt-2">
+                 </div>
+                        
+
+<div class="relative overflow-x-auto bg-neutral-primary-soft shadow-xs rounded-base">
+    <table class="w-full text-sm text-left rtl:text-right text-body text-white drop-shadow">
+        <thead class="text-sm text-body bg-gray-600 rounded-t-sm">
+            <tr>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Headset
+                </th>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Menu
+                </th>
+                <th scope="col" class="px-6 py-3 font-medium">
+                    Mods
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Rift
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+            <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Rift S
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+            <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                   Oculus Go
+                </th>
+                <td class="px-6 py-4">
+                    ⚠️
+                </td>
+                <td class="px-6 py-4">
+                    ❌
+                </td>
+            </tr>
+          <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Quest 1
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Quest 2
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Quest Pro
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Quest 3/3s
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Pico 4/Pro
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Pico 4 Ultra Pro
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ⚠️
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    Valve Index
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+            </tr>
+                    <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    HTC VIVE/Pro
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ⚠️
+                </td>
+            </tr>
+                     <tr class="bg-gray-800">
+                <th scope="row" class="px-6 py-4 font-medium text-heading whitespace-nowrap">
+                    HP Reverb G1/G2
+                </th>
+                <td class="px-6 py-4">
+                    ✅
+                </td>
+                <td class="px-6 py-4">
+                    ⚠️
+                </td>
+            </tr>
+        </tbody>
+    </table>
+  <div class="pt-2">
+    
   </div>
+  <div class="border-l-4 border-gray-600 text-gray-400 p-2 rounded-sm drop-shadow" role="alert">
+  <p>✅ Works as intended ; ⚠️ Limited functionality ; ❌ Not functional ; ❔ Untested</p>
 </div>
-<p class="agree">By downloading this mod, you agree to the <a href="/policy/">Privacy Policy</a>.</p>
-<p>Or install by hand:</p>
-<ol class="steps">
-  <li><span>Download the latest release.</span></li>
-  <li><span>Drag and drop <code>iis_Stupid_Menu.dll</code> into your plugins folder.</span></li>
-  <li><span>Launch Gorilla Tag.</span></li>
-</ol>
-<p class="muted"><a class="plain-link" href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu" rel="noopener">Building from source</a>: set <code>&lt;GamePath&gt;</code> in <code>Directory.Build.props</code>, then build the project. The DLL goes straight into your plugins folder.</p>
 </div>
-</section>
+                                              <div class="pt-10"></div>
+                 <p class="text-2xl font-bold text-center text-white">
+                   Contact
+                 </p>
+                 <div class="pt-2">
+                 </div>
+        <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+                          <ul class="list-disc pl-5 space-y-2">
+                            <li>
+                            <i class="fa-brands fa-discord"></i> Discord: @crimsoncauldron
+                            </li>
+                                                        <li>
+                            <i class="fa-brands fa-telegram"></i> Telegram: <a href="https://t.me/crimsoncauldron" class="text-orange-400"><u>@crimsoncauldron</u></a>
+                            </li>
+                            <li>
+                            <i class="fa-brands fa-youtube"></i> YouTube: <a href="https://www.youtube.com/@iiDk_" class="text-orange-400"><u>@iiDk_</u></a>
+                            </li>
+                            <li>
+                            <i class="fa-solid fa-envelope"></i> Email: <a href="mailto://admin@goldentrophy.software" class="text-orange-400"><u>admin@goldentrophy.software</u></a>
+                            </li>
+                          </ul>
+                        </div>
+                        </div>
+<div class="pt-10"></div>
+                 <p class="text-2xl font-bold text-center text-white">
+                   Data and Privacy
+                 </p>
+                 <div class="pt-2">
+                 </div>
+                                                         <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+                                                           The menu sends requests to iidk.online for administration and text to speech, and connects to WebSocket for the friend system. It may contact <a href="https://oai.endpoints.kepler.ai.cloud.ovh.net"><u class="text-orange-400">oai.endpoints.kepler.ai.cloud.ovh.net</u></a> (AI Assistant, when enabled) and <a href="https://lazypy.ro"><u class="text-orange-400">lazypy.ro</u></a> (TTS Voices) directly.
+                        </div>
+                        </div>
+                        <p class="opacity-0">
+                          hi inspect element person
+                        </p>
+        <p class="text-white opacity-50 pt-2 text-sm">
+          This product is not affiliated with Gorilla Tag or Another Axiom LLC and is not endorsed or sponsored by Another Axiom LLC. Portions of the materials contained herein are property of Another Axiom LLC. © 2026 Another Axiom LLC.
+                        </p>
+        <p class="text-white opacity-50 py-2 text-sm">
+          Copyright © 2026 Goldentrophy Software. Free software under the GNU General Public License, version 3 or later.
+                        </p>
+	<p class="text-white opacity-50 py-2 text-sm">
+          Site design by <u class="text-orange-400"><a href="https://tianjo.cc/hazel">omicron</a></u>
+                        </p>
+                </div>
 
-<section>
-<h2>Why open source?</h2>
-<div class="body">
-<p>Modding used to be about sharing, learning and improving together. This menu is open source so anyone can learn how mod menus work, try new ideas and contribute. No paywalls, no secrets, no malware.</p>
-<p>It is licensed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>: projects that use its code must stay open source and give credit.</p>
-</div>
-</section>
-
-<section>
-<h2>Compatibility</h2>
-<div class="body">
-<table class="chart">
-  <caption>Operating system</caption>
-  <thead><tr><th scope="col">System</th><th scope="col">Menu</th><th scope="col">Fonts</th><th scope="col">Images</th><th scope="col">Sounds</th><th scope="col">Videos</th></tr></thead>
-  <tbody>
-    <tr><th scope="row">Windows 10</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Windows 11</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Mac OS</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Linux</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-  </tbody>
-</table>
-<p class="legend"><span><svg class="sym ok" aria-hidden="true"><use href="#i-ok"/></svg>Works as intended</span><span><svg class="sym warn" aria-hidden="true"><use href="#i-warn"/></svg>Semi functional</span><span><svg class="sym no" aria-hidden="true"><use href="#i-no"/></svg>Does not work</span></p>
-<table class="chart">
-  <caption>Headset</caption>
-  <thead><tr><th scope="col">Headset</th><th scope="col">Menu</th><th scope="col">Mods</th></tr></thead>
-  <tbody>
-    <tr><th scope="row">Rift</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Rift S</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Oculus Go</th><td><svg class="sym warn" role="img" aria-label="Partial"><title>Partial</title><use href="#i-warn"/></svg></td><td><svg class="sym no" role="img" aria-label="Does not work"><title>Does not work</title><use href="#i-no"/></svg></td></tr>
-    <tr><th scope="row">Quest 1</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Quest 2</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Quest Pro</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Quest 3/3s</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Pico 4/Pro</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">Pico 4 Ultra Pro</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym warn" role="img" aria-label="Partial"><title>Partial</title><use href="#i-warn"/></svg></td></tr>
-    <tr><th scope="row">Valve Index</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td></tr>
-    <tr><th scope="row">HTC VIVE/Pro</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym warn" role="img" aria-label="Partial"><title>Partial</title><use href="#i-warn"/></svg></td></tr>
-    <tr><th scope="row">HP Reverb G1/G2</th><td><svg class="sym ok" role="img" aria-label="Works"><title>Works</title><use href="#i-ok"/></svg></td><td><svg class="sym warn" role="img" aria-label="Partial"><title>Partial</title><use href="#i-warn"/></svg></td></tr>
-  </tbody>
-</table>
-<p class="legend"><span><svg class="sym ok" aria-hidden="true"><use href="#i-ok"/></svg>Fully functional</span><span><svg class="sym warn" aria-hidden="true"><use href="#i-warn"/></svg>Limited functionality</span><span><svg class="sym no" aria-hidden="true"><use href="#i-no"/></svg>Not functional</span></p>
-</div>
-</section>
-
-<section id="project">
-<h2>Project</h2>
-<div class="body">
-<dl class="stats" id="repo-stats" hidden>
-  <div><dt>Stars</dt><dd data-stat="stars"></dd></div>
-  <div><dt>Forks</dt><dd data-stat="forks"></dd></div>
-  <div><dt>Watching</dt><dd data-stat="watchers"></dd></div>
-  <div><dt>Commits</dt><dd data-stat="commits"></dd></div>
-  <div><dt>Last push</dt><dd data-stat="updated"></dd></div>
-</dl>
-<h3 class="sub">Commit activity</h3>
-<div class="graph" id="commit-graph"></div>
-<p class="muted" id="repo-status">Loading from tianjo.cc</p>
-<noscript><p><a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/commits/branch/master">View the commit history on tianjo.cc</a></p></noscript>
-</div>
-</section>
-
-<section>
-<h2>Contact</h2>
-<div class="body">
-<ul>
-  <li>Discord: <a href="https://discord.gg/iidk">@crimsoncauldron</a></li>
-  <li>Telegram: <a href="https://t.me/crimsoncauldron">@crimsoncauldron</a></li>
-  <li>YouTube: <a href="https://www.youtube.com/@iiDk_">@iiDk_</a></li>
-  <li>Email: <a href="mailto:admin@goldentrophy.software">admin@goldentrophy.software</a></li>
-</ul>
-</div>
-</section>
-
-<section>
-<h2>Data and privacy</h2>
-<div class="body">
-<p>The menu sends requests to iidk.online for administration and text to speech, and connects over WebSocket for the friend system. It may contact <a href="https://oai.endpoints.kepler.ai.cloud.ovh.net/">oai.endpoints.kepler.ai.cloud.ovh.net</a> (AI Assistant, when enabled) and <a href="https://lazypy.ro">lazypy.ro</a> (TTS voices) directly.</p>
-</div>
-</section>
-
-</main>
-
-<footer class="wrap">
-<p>This product is not affiliated with Gorilla Tag or Another Axiom LLC and is not endorsed or sponsored by Another Axiom LLC. Portions of the materials contained herein are property of Another Axiom LLC. © 2026 Another Axiom LLC.</p>
-<p>Copyright © 2026 Goldentrophy Software. Free software under the GNU General Public License, version 3 or later.</p>
-</footer>
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/particles.js/2.0.0/particles.min.js"></script>
+<script>
+  particlesJS('particles-js', {
+    particles: {
+      number: { value: 80, density: { enable: true, value_area: 800 } },
+      color: { value: '#fb923c' },
+      shape: { type: 'circle' },
+      opacity: { value: 1, random: false },
+      size: { value: 3, random: true },
+      line_linked: {
+        enable: true,
+        distance: 150,
+        color: '#fb923c',
+        opacity: 1,
+        width: 1
+      },
+      move: {
+        enable: true,
+        speed: 2,
+        direction: 'none',
+        random: false,
+        straight: false,
+        out_mode: 'out',
+        bounce: false
+      }
+    },
+    interactivity: {
+      detect_on: 'window',
+      events: {
+        onhover: { enable: false, mode: 'grab' },
+        onclick: { enable: false, mode: 'push' },
+        resize: false
+      },
+      modes: {
+        grab: { distance: 140, line_linked: { opacity: 0.6 } },
+        push: { particles_nb: 3 }
+      }
+    },
+    retina_detect: true
+  });
+</script>
 </body>
 </html>

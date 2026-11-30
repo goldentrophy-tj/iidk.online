@@ -46,7 +46,7 @@ const mimeTypes = {
 const downloadExtensions = new Set(['.bat', '.ps1']);
 
 const securityHeaders = {
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src https://tianjo.cc; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com; connect-src https://tianjo.cc; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; img-src 'self' data: https://tianjo.cc; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
