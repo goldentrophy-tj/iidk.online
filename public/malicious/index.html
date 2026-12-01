@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Is ii's Stupid Menu malicious?</title>
     <meta name="description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
-    <meta name="robots" content="noindex, nofollow">
+    <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#ff8000">
     <link rel="canonical" href="https://iidk.online/malicious">
     <meta property="og:type" content="website">
@@ -85,7 +85,7 @@ html { scroll-behavior: smooth; }
 
 
 <div class="bg-gray-700 p-3 rounded-sm border-l-4 border-orange-400 my-3">
-<b class="text-white">The short version.</b> The menu is open source (GPL-3.0), so the code that runs on your computer is public. Every server it talks to is listed below. The data the backend keeps is listed below, field by field. The one piece of outside code it loads automatically, ConsoleU, has to pass a signature check and a hash check before it runs. Nothing here asks you to take anyone's word for it: section 7 gives you commands to verify each point.
+<b class="text-white">The short version.</b> The menu is open source (GPL-3.0), so the code that runs on your computer is public. Every server it talks to is listed below. The data the backend keeps is listed below, field by field. The one piece of outside code it loads automatically, ConsoleU, has to pass a signature check and a hash check before it runs. Nothing here asks you to take anyone's word for it: section 8 gives you commands to verify each point.
 </div>
 
 <p class="font-medium opacity-40 text-lg">Contents</p>
@@ -96,9 +96,10 @@ html { scroll-behavior: smooth; }
 <a class="block text-orange-400 hover:underline" href="#telemetry">4. How usage reports work, step by step</a>
 <a class="block text-orange-400 hover:underline" href="#consoleu">5. ConsoleU: the one piece of outside code</a>
 <a class="block text-orange-400 hover:underline" href="#server">6. How the backend protects itself</a>
-<a class="block text-orange-400 hover:underline" href="#verify">7. Verify it yourself</a>
-<a class="block text-orange-400 hover:underline" href="#limits">8. What this page cannot prove</a>
-<a class="block text-orange-400 hover:underline" href="#contact">9. Report a problem</a>
+<a class="block text-orange-400 hover:underline" href="#antivirus">7. Why an antivirus might flag it</a>
+<a class="block text-orange-400 hover:underline" href="#verify">8. Verify it yourself</a>
+<a class="block text-orange-400 hover:underline" href="#limits">9. What this page cannot prove</a>
+<a class="block text-orange-400 hover:underline" href="#contact">10. Report a problem</a>
 </div>
 
 <hr class="opacity-0 pt-3">
@@ -323,7 +324,31 @@ html { scroll-behavior: smooth; }
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="verify" class="text-2xl font-bold text-white">7. Verify it yourself</p>
+<p id="antivirus" class="text-2xl font-bold text-white">7. Why an antivirus might flag it</p>
+<p>If a scanner or SmartScreen warns about the menu, that is worth understanding rather than dismissing and rather than panicking over. Mod menus trip the same detection rules that real malware does, because the techniques are the same even when the intent is not. These are the specific behaviors that cause it, and what each one is in this project.</p>
+<div class="overflow-x-auto my-3"><table class="w-full text-left text-sm">
+<tr class="bg-gray-700"><th class="p-2 align-top">Behavior scanners look for</th><th class="p-2 align-top">What it is here</th></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Code injected into another program</td><td class="p-2 align-top border-t border-gray-500">The menu is a plugin loaded into Gorilla Tag by BepInEx, a widely used open source modding loader. A DLL running inside a game it did not ship with looks like injection to a scanner, because that is the mechanism.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Rewriting another program's code at runtime</td><td class="p-2 align-top border-t border-gray-500">The menu uses Harmony to change how game methods behave while the game runs. There are over 200 patch classes in the source. Changing a running program's methods is also what a rootkit or a game cheat does, so heuristics score it as risky.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Downloading and running code at runtime</td><td class="p-2 align-top border-t border-gray-500">ConsoleU is fetched, checked, and then started with <code class="bg-gray-800 px-1 rounded-sm text-orange-200">Assembly.Load</code> from memory (section 5). Loading a downloaded assembly without writing it to a normal file first is how droppers behave, so it is a strong heuristic signal even though this one is signature checked.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">A script that downloads and runs things</td><td class="p-2 align-top border-t border-gray-500">The one-line installer is a script that downloads BepInEx and the menu and unpacks them into the game folder. The common <code class="bg-gray-800 px-1 rounded-sm text-orange-200">irm ... | iex</code> style of running a script straight from the web is flagged by many products on its own. The scripts are public in the source repository, and the backend serves exactly that file (section 6).</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Starting other programs</td><td class="p-2 align-top border-t border-gray-500">Some features launch other tools on request: the optional External Photon Bots feature checks for and uses Node.js and npm, and another feature starts a local helper process. Spawning child processes is a normal malware signal. The calls are all findable with the search in section 8.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Unsigned file with no reputation</td><td class="p-2 align-top border-t border-gray-500">A new build has no download history, and mod DLLs are rarely code signed. Windows SmartScreen and several scanners treat unsigned, little seen code with suspicion. This is about reputation, not content.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Network access from a game plugin</td><td class="p-2 align-top border-t border-gray-500">Friends, usage reports, text to speech and the sound library all use the network, as listed in section 2. A game plugin that talks to the internet draws a closer look than one that does not.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Game cheat and tool categories</td><td class="p-2 align-top border-t border-gray-500">Many products have a category for game hacks, often named something like HackTool or Riskware. A mod menu for an online game fits it by definition, and the label means the software changes a game. It does not mean it harms the computer.</td></tr>
+</table></div>
+
+<p class="font-medium opacity-40 text-lg">How to read a detection</p>
+<ul class="list-disc pl-5 space-y-2">
+<li><b class="text-white">Look at the name of the detection.</b> Labels such as <i>Generic</i>, <i>Heuristic</i>, <i>Suspicious</i>, <i>Riskware</i> or <i>HackTool</i>, or a machine learning label, mean a rule matched a behavior from the table above. A named malware family tied to stealing passwords or crypto wallets would be a much more serious sign, and it would need an explanation.</li>
+<li><b class="text-white">Look at how many products agree.</b> On a multi-scanner site such as VirusTotal, a handful of heuristic hits next to dozens of clean results is the usual pattern for modding tools, and it is different from broad agreement on a named threat.</li>
+<li><b class="text-white">A clean result is not proof either.</b> Scanners are one input. Neither a flag nor a pass replaces reading the source or watching what the software does, which is what section 8 is for.</li>
+<li><b class="text-white">Do not turn your antivirus off.</b> If you decide to trust the menu after checking it, add an exclusion for the game's BepInEx folder only, and nothing broader.</li>
+<li><b class="text-white">Build it yourself if the warning bothers you.</b> A DLL you compiled from the public source has no download history and no one else's build in it, and it removes the question of whether the release matches the code.</li>
+</ul>
+
+<hr class="opacity-0 pt-3">
+<p id="verify" class="text-2xl font-bold text-white">8. Verify it yourself</p>
 <p>Three independent routes lead to the same question. You do not need to do all of them. Any one that you carry out is stronger evidence than this page.</p>
 
 <figure class="my-4">
@@ -401,7 +426,7 @@ grep -n "ReleasePublicKey\|Verify\|Sha256" Backend/ConsoleULoader.cs</code></pre
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="limits" class="text-2xl font-bold text-white">8. What this page cannot prove</p>
+<p id="limits" class="text-2xl font-bold text-white">9. What this page cannot prove</p>
 <div class="bg-gray-700 p-3 rounded-sm border-l-4 border-red-400 my-3">
 Honest limits, so you can decide how much weight to give the rest.
 </div>
@@ -415,7 +440,7 @@ Honest limits, so you can decide how much weight to give the rest.
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="contact" class="text-2xl font-bold text-white">9. Report a problem</p>
+<p id="contact" class="text-2xl font-bold text-white">10. Report a problem</p>
 <p>If you find something in the menu or the backend that contradicts this page, that is a bug in either the page or the software, and it should be fixed. Report it privately through the GitHub security form for the backend repository (github.com/iiDk-the-actual/iidk.online, under Security, then Advisories) or by email to <code class="bg-gray-800 px-1 rounded-sm text-orange-200">admin@goldentrophy.software</code>.</p>
 
 
