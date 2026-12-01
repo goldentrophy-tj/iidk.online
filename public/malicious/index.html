@@ -72,7 +72,7 @@ html { scroll-behavior: smooth; }
                       </div>
 
                       <div class="pt-4 flex items-center justify-center">
-                  <a href="javascript:history.back()"><button class="bg-orange-400 hover:bg-orange-500 text-white font-bold py-2 px-4 rounded-sm transition-all active:border-2 active:border-orange-200">
+                  <a href="/" id="return-link"><button class="bg-orange-400 hover:bg-orange-500 text-white font-bold py-2 px-4 rounded-sm transition-all active:border-2 active:border-orange-200">
   <i class="fa-solid fa-arrow-left"></i> Return
 </button></a>
                     </div>
@@ -451,6 +451,15 @@ Honest limits, so you can decide how much weight to give the rest.
         </div>
     </div>
 
+<script>
+  document.getElementById('return-link').addEventListener('click', function (e) {
+    if (history.length > 1) {
+      e.preventDefault();
+      history.back();
+      setTimeout(function () { location.href = '/'; }, 400);
+    }
+  });
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/particles.js/2.0.0/particles.min.js"></script>
 <script>
   particlesJS('particles-js', {
