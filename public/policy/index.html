@@ -120,7 +120,7 @@
                                      1.6. ConsoleU
                                    </p>
                            <ul class="list-disc pl-5 space-y-2">
-                                    <li>The menu loads ConsoleU (Console), a separate service operated at gtconsole.space, whenever it starts in game. It is used for administration, announcements and moderation. The loader is open source at tianjo.cc/Console/Client.</li>
+                                    <li>The menu loads ConsoleU (Console), an external service operated by Goldentrophy Software at gtconsole.space, whenever it starts in game. It is used for administration, announcements and moderation. The loader is open source at tianjo.cc/Console/Client.</li>
                                     <li>On load, the menu asks gtconsole.space for a signed manifest, sending the project ID built into the menu, the platform (pc) and the loader version. Like any web request, this exposes your IP address to that server.</li>
                                     <li>The menu then downloads the ConsoleU runtime, checks its size and SHA-256 against the manifest, and checks the manifest's signature against a public key built into the menu. Anything that fails a check is not loaded. The last verified runtime is cached in %LocalAppData%/ConsoleU and used when you are offline.</li>
                                     <li>The verified runtime is loaded into the game process and runs there, so it is code that runs on your computer, separate from the menu itself. Through it, administrators can show announcements, turn mods on or off, disable the menu, and give cosmetics. ConsoleU checks permissions for admin features.</li>

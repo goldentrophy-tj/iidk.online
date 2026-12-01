@@ -4,21 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Is ii's Stupid Menu malicious?</title>
-    <meta name="description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
+    <meta name="description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how external code is verified, and how to audit it.">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#ff8000">
     <link rel="canonical" href="https://iidk.online/malicious">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ii's Stupid Menu">
     <meta property="og:title" content="Is ii's Stupid Menu malicious?">
-    <meta property="og:description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
+    <meta property="og:description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how external code is verified, and how to audit it.">
     <meta property="og:url" content="https://iidk.online/malicious">
     <meta property="og:image" content="https://iidk.online/logo.png">
     <meta property="og:locale" content="en_US">
     <meta property="og:image:alt" content="ii's Stupid Menu logo">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Is ii's Stupid Menu malicious?">
-    <meta name="twitter:description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
+    <meta name="twitter:description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how external code is verified, and how to audit it.">
     <meta name="twitter:image" content="https://iidk.online/logo.png">
     <link rel="icon" type="image/png" href="/icon.png">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -85,7 +85,7 @@ html { scroll-behavior: smooth; }
 
 
 <div class="bg-gray-700 p-3 rounded-sm border-l-4 border-orange-400 my-3">
-<b class="text-white">The short version.</b> The menu is open source (GPL-3.0), so the code that runs on your computer is public. Every server it talks to is listed below. The data the backend keeps is listed below, field by field. The one piece of outside code it loads automatically, ConsoleU, has to pass a signature check and a hash check before it runs. Nothing here asks you to take anyone's word for it: section 8 gives you commands to verify each point.
+<b class="text-white">The short version.</b> The menu is open source (GPL-3.0), so the code that runs on your computer is public. Every server it talks to is listed below. The data the backend keeps is listed below, field by field. The one piece of external code it loads automatically, ConsoleU, has to pass a signature check and a hash check before it runs. Nothing here asks you to take anyone's word for it: section 8 gives you commands to verify each point.
 </div>
 
 <p class="font-medium opacity-40 text-lg">Contents</p>
@@ -94,7 +94,7 @@ html { scroll-behavior: smooth; }
 <a class="block text-orange-400 hover:underline" href="#network">2. Every server the menu talks to</a>
 <a class="block text-orange-400 hover:underline" href="#data">3. What the backend stores</a>
 <a class="block text-orange-400 hover:underline" href="#telemetry">4. How usage reports work, step by step</a>
-<a class="block text-orange-400 hover:underline" href="#consoleu">5. ConsoleU: the one piece of outside code</a>
+<a class="block text-orange-400 hover:underline" href="#consoleu">5. ConsoleU: the one piece of external code</a>
 <a class="block text-orange-400 hover:underline" href="#server">6. How the backend protects itself</a>
 <a class="block text-orange-400 hover:underline" href="#antivirus">7. Why an antivirus might flag it</a>
 <a class="block text-orange-400 hover:underline" href="#verify">8. Verify it yourself</a>
@@ -247,8 +247,8 @@ html { scroll-behavior: smooth; }
 </figure>
 
 <hr class="opacity-0 pt-3">
-<p id="consoleu" class="text-2xl font-bold text-white">5. ConsoleU: the one piece of outside code</p>
-<p>This is the part that deserves the most honesty. When the menu starts, it loads ConsoleU (Console), a separate service run at gtconsole.space. ConsoleU is used for announcements, moderation, and switching mods on or off. It is a runtime that executes inside the game process, which means it is code that runs on your computer and is not part of the menu itself. If you are looking for the place where a bad actor could do the most damage, this is it, so here is exactly what stands in the way.</p>
+<p id="consoleu" class="text-2xl font-bold text-white">5. ConsoleU: the one piece of external code</p>
+<p>This is the part that deserves the most honesty. When the menu starts, it loads ConsoleU (Console), an external service at gtconsole.space that is operated by Goldentrophy Software, the same publisher as the menu. ConsoleU is used for announcements, moderation, and switching mods on or off. It is a runtime that executes inside the game process, which means it is code that runs on your computer and is not part of the menu's own code. If you are looking for the place where a bad actor could do the most damage, this is it, so here is exactly what stands in the way.</p>
 
 <figure class="my-4">
 <svg class="diagram" viewBox="0 0 900 300" role="img" aria-labelledby="t3 d3">
@@ -305,7 +305,7 @@ html { scroll-behavior: smooth; }
 </figure>
 
 <div class="bg-gray-700 p-3 rounded-sm border-l-4 border-orange-400 my-3">
-<b class="text-white">What this does and does not protect against.</b> It protects against someone intercepting or swapping the download, and against the hosting server being tampered with by anyone who lacks the signing key. It does not make the runtime harmless in itself: whoever holds the signing key decides what the runtime does, and an administrator can use it to show announcements, switch mods off, disable the menu and grant cosmetics. The loader source is public at tianjo.cc/Console/Client, and the policy states that gtconsole.space is a separate service with its own data practices.
+<b class="text-white">What this does and does not protect against.</b> It protects against someone intercepting or swapping the download, and against the hosting server being tampered with by anyone who lacks the signing key. It does not make the runtime harmless in itself: whoever holds the signing key decides what the runtime does, and an administrator can use it to show announcements, switch mods off, disable the menu and grant cosmetics. The loader source is public at tianjo.cc/Console/Client, and gtconsole.space is an external service run by Goldentrophy Software, and what it collects is not covered by this backend's policy.
 </div>
 
 <hr class="opacity-0 pt-3">
@@ -433,7 +433,7 @@ Honest limits, so you can decide how much weight to give the rest.
 <ul class="list-disc pl-5 space-y-2">
 <li><b class="text-white">A page is not an audit.</b> This text was written by the project. It is a map to evidence, not evidence itself. The evidence is the source and your own checks.</li>
 <li><b class="text-white">You are trusting whatever you downloaded.</b> Open source only helps if the binary you run matches the source. The build and compare route above is how you close that gap, and it takes some effort.</li>
-<li><b class="text-white">ConsoleU is controlled by a third party service.</b> The signature check proves that code came from whoever holds the signing key. It does not prove what that code does. If that gap matters to you, read the loader source and the policy for the service before running the menu.</li>
+<li><b class="text-white">ConsoleU is an external service run by the same publisher.</b> The signature check proves that code came from whoever holds the signing key, which here is Goldentrophy Software, the same party that publishes the menu. It protects you from tampering by anyone else, but it does not remove the need to trust the publisher. It does not prove what that code does. If that gap matters to you, read the loader source before running the menu.</li>
 <li><b class="text-white">Crash log cleaning is best effort.</b> The policy says so too. Unusual data could survive it.</li>
 <li><b class="text-white">This is not a statement about the game's rules.</b> Using a mod menu can break the terms of service of Gorilla Tag and may put an account at risk. The menu is not affiliated with Gorilla Tag or Another Axiom LLC.</li>
 <li><b class="text-white">Things change.</b> Code is updated often. The hosts and fields above describe the source at the time this page was written, so re-run the commands on the version you actually use.</li>
