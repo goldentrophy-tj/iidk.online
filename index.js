@@ -807,19 +807,28 @@ function cleanPresence(data) {
 const userIdLocks = {};
 const userIdLockTimeout = 60 * 60 * 1000;
 
-function setPresence(ipHash, report) {
+// A user ID belongs to the first connection that claimed it. Another connection can only take it over
+// after the owner has been gone this long, so knowing someone's ID is not enough to become them.
+const userIdOwnerIdle = 30 * 24 * 60 * 60 * 1000;
+
+async function setPresence(ipHash, report) {
     const lock = userIdLocks[ipHash];
     if (lock && Date.now() - lock.timestamp < userIdLockTimeout && lock.userid !== report.userid) return false;
     for (const [otherHash, other] of presence) {
         if (otherHash !== ipHash && other.userid === report.userid && checkOnline(otherHash)) return false;
     }
+    const now = Date.now();
+    for (const [otherHash, cached] of userDataCache) {
+        if (otherHash !== ipHash && cached.userid === report.userid && now - cached.lastSeen < userIdOwnerIdle) return false;
+    }
+    const owner = await dbGet('SELECT ip_hash, last_seen FROM user_data WHERE userid = ? AND ip_hash != ? ORDER BY last_seen DESC LIMIT 1', [report.userid, ipHash]);
+    if (owner && now - owner.last_seen < userIdOwnerIdle) return false;
     userIdLocks[ipHash] = { userid: report.userid, timestamp: Date.now() };
 
     const previous = presence.get(ipHash);
     presence.set(ipHash, report);
     if (previous && previous.userid === report.userid && previous.name === report.name) return true;
 
-    const now = Date.now();
     userDataCache.set(ipHash, { userid: report.userid, lastSeen: now, cachedAt: now });
     userDataWriteQueue.push({ ipHash, userid: report.userid, lastSeen: now, nickname: report.name });
     if (userDataWriteQueue.length >= maxUserDataQueueSize) flushUserData();
@@ -1733,7 +1742,7 @@ wsServer.on('connection', (socket, request) => {
 
             if (command === "presence") {
                 const report = cleanPresence(data);
-                if (!report || !setPresence(ipHash, report)) console.log(`Refused presence from ${ipHash}`);
+                if (!report || !await setPresence(ipHash, report)) console.log(`Refused presence from ${ipHash}`);
                 return;
             }
 
