@@ -1,114 +1,125 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>Is ii's Stupid Menu malicious?</title>
-<link rel="icon" type="image/png" href="/icon.png">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Is ii's Stupid Menu malicious?</title>
+    <meta name="description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#ff8000">
+    <link rel="canonical" href="https://iidk.online/malicious">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="ii's Stupid Menu">
+    <meta property="og:title" content="Is ii's Stupid Menu malicious?">
+    <meta property="og:description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
+    <meta property="og:url" content="https://iidk.online/malicious">
+    <meta property="og:image" content="https://iidk.online/logo.png">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:image:alt" content="ii's Stupid Menu logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Is ii's Stupid Menu malicious?">
+    <meta name="twitter:description" content="Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how outside code is verified, and how to audit it.">
+    <meta name="twitter:image" content="https://iidk.online/logo.png">
+    <link rel="icon" type="image/png" href="/icon.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <style>
+@import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Noto+Color+Emoji&family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&family=Rubik:ital,wght@0,300..900;1,300..900&display=swap');
+
+#particles-js {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    opacity: 0.3;
+}
+</style>
 <style>
-:root {
-  color-scheme: dark light;
-  --bg: #17120d;
-  --surface: #241b13;
-  --surface2: #2e2318;
-  --text: #f1eadf;
-  --muted: #b3a695;
-  --accent: #ff8a2b;
-  --good: #5fcf80;
-  --bad: #ff5a4f;
-  --line: #4a3622;
-  --code: #120e0a;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f7f5f2;
-    --surface: #ebe7e1;
-    --surface2: #e0dad1;
-    --text: #1d1610;
-    --muted: #675a49;
-    --accent: #b84a00;
-    --good: #1c7a3b;
-    --bad: #b3261e;
-    --line: #cbc3b6;
-    --code: #f1eee9;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-main { max-width: 52rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
-h1 { font-size: clamp(1.9rem, 6vw, 2.8rem); line-height: 1.1; margin: 0 0 .75rem; }
-h2 { font-size: 1.45rem; margin: 3rem 0 .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-h3 { font-size: 1.1rem; margin: 1.75rem 0 .5rem; }
-p { margin: .75rem 0; }
-a { color: var(--accent); }
-ul, ol { padding-left: 1.4rem; }
-li { margin: .35rem 0; }
-code { background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: .05rem .35rem; font: .9em ui-monospace, Consolas, monospace; }
-pre { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: .9rem 1rem; overflow-x: auto; font: .88rem/1.5 ui-monospace, Consolas, monospace; }
-pre code { border: 0; padding: 0; background: none; }
-.lead { color: var(--muted); font-size: 1.1rem; }
-.note { background: var(--surface); border-left: 4px solid var(--accent); padding: .75rem 1rem; border-radius: 4px; margin: 1.25rem 0; }
-.good { border-left-color: var(--good); }
-.bad { border-left-color: var(--bad); }
-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .95rem; }
-th, td { text-align: left; vertical-align: top; padding: .55rem .7rem; border-bottom: 1px solid var(--line); }
-th { background: var(--surface); }
-figure { margin: 1.5rem 0; }
-figcaption { color: var(--muted); font-size: .9rem; margin-top: .4rem; }
-svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
-svg text { fill: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 14px; }
-svg .small { font-size: 12px; fill: var(--muted); }
+svg.diagram { width: 100%; height: auto; display: block; background: #1f2937; border-radius: 2px; }
+svg text { fill: #ffffff; font-family: Rubik, sans-serif; font-size: 14px; }
+svg .small { font-size: 12px; fill: #d1d5db; }
 svg .head { font-weight: 700; }
-svg .box { fill: var(--surface2); stroke: var(--line); stroke-width: 1.5; }
-svg .auto { fill: var(--surface2); stroke: var(--accent); stroke-width: 2.5; }
-svg .okbox { fill: var(--surface2); stroke: var(--good); stroke-width: 2; }
-svg .nobox { fill: var(--surface2); stroke: var(--bad); stroke-width: 2; }
-svg .arrow { stroke: var(--muted); stroke-width: 2; fill: none; marker-end: url(#tip); }
-svg .tipfill { fill: var(--muted); }
-.toc a { display: block; }
+svg .box { fill: #374151; stroke: #6b7280; stroke-width: 1.5; }
+svg .auto { fill: #374151; stroke: #fb923c; stroke-width: 2.5; }
+svg .okbox { fill: #374151; stroke: #4ade80; stroke-width: 2; }
+svg .nobox { fill: #374151; stroke: #f87171; stroke-width: 2; }
+svg .arrow { stroke: #9ca3af; stroke-width: 2; fill: none; marker-end: url(#tip); }
+svg .tipfill { fill: #9ca3af; }
+html { scroll-behavior: smooth; }
 </style>
 </head>
-<body>
-<main>
+<body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
+    <div id="particles-js"></div>
 
-<h1>Is ii's Stupid Menu malicious?</h1>
-<p class="lead">You cannot prove that a piece of software is harmless by reading a web page, and this page will not pretend otherwise. What it can do is show every claim in a form you can check yourself, point at the exact places in the source where each claim lives, and tell you honestly where trust is still required.</p>
+    <div>
 
-<div class="note">
-<b>The short version.</b> The menu is open source (GPL-3.0), so the code that runs on your computer is public. Every server it talks to is listed below. The data the backend keeps is listed below, field by field. The one piece of outside code it loads automatically, ConsoleU, has to pass a signature check and a hash check before it runs. Nothing here asks you to take anyone's word for it: section 7 gives you commands to verify each point.
+        <div class="min-h-screen items-center justify-center p-4">
+            <div class="mx-auto max-w-5xl px-0 md:px-4">
+                <div class="pt-5"></div>
+              <div class="flex flex-col justify-center items-center">
+                             <center></center> <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/icon.png" width="200" alt="">
+                <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/title.png" width="350" alt="ii's Stupid Menu">
+              </div>
+
+                    <div class="md:col-span-1 flex flex-col">
+
+                <div class="pt-2"></div>
+
+                <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-center justify-center gap-1 text-white">
+                <p class="text-2xl font-bold text-orange-400">Is ii's Stupid Menu malicious?</p>
+                <p class="opacity-50">Evidence you can check yourself</p>
+                      </div>
+
+                      <div class="pt-4 flex items-center justify-center">
+                  <a href="javascript:history.back()"><button class="bg-orange-400 hover:bg-orange-500 text-white font-bold py-2 px-4 rounded-sm transition-all active:border-2 active:border-orange-200">
+  <i class="fa-solid fa-arrow-left"></i> Return
+</button></a>
+                    </div>
+
+                 <div class="pt-4">
+                 </div>
+
+                 <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+                   <p>You cannot prove that a piece of software is harmless by reading a web page, and this page will not pretend otherwise. What it can do is show every claim in a form you can check yourself, point at the exact places in the source where each claim lives, and tell you honestly where trust is still required.</p>
+
+
+<div class="bg-gray-700 p-3 rounded-sm border-l-4 border-orange-400 my-3">
+<b class="text-white">The short version.</b> The menu is open source (GPL-3.0), so the code that runs on your computer is public. Every server it talks to is listed below. The data the backend keeps is listed below, field by field. The one piece of outside code it loads automatically, ConsoleU, has to pass a signature check and a hash check before it runs. Nothing here asks you to take anyone's word for it: section 7 gives you commands to verify each point.
 </div>
 
-<div class="toc">
-<h3>Contents</h3>
-<a href="#scope">1. What "malicious" would have to mean</a>
-<a href="#network">2. Every server the menu talks to</a>
-<a href="#data">3. What the backend stores</a>
-<a href="#telemetry">4. How usage reports work, step by step</a>
-<a href="#consoleu">5. ConsoleU: the one piece of outside code</a>
-<a href="#server">6. How the backend protects itself</a>
-<a href="#verify">7. Verify it yourself</a>
-<a href="#limits">8. What this page cannot prove</a>
-<a href="#contact">9. Report a problem</a>
+<p class="font-medium opacity-40 text-lg">Contents</p>
+<div class="space-y-1">
+<a class="block text-orange-400 hover:underline" href="#scope">1. What "malicious" would have to mean</a>
+<a class="block text-orange-400 hover:underline" href="#network">2. Every server the menu talks to</a>
+<a class="block text-orange-400 hover:underline" href="#data">3. What the backend stores</a>
+<a class="block text-orange-400 hover:underline" href="#telemetry">4. How usage reports work, step by step</a>
+<a class="block text-orange-400 hover:underline" href="#consoleu">5. ConsoleU: the one piece of outside code</a>
+<a class="block text-orange-400 hover:underline" href="#server">6. How the backend protects itself</a>
+<a class="block text-orange-400 hover:underline" href="#verify">7. Verify it yourself</a>
+<a class="block text-orange-400 hover:underline" href="#limits">8. What this page cannot prove</a>
+<a class="block text-orange-400 hover:underline" href="#contact">9. Report a problem</a>
 </div>
 
-<h2 id="scope">1. What "malicious" would have to mean</h2>
+<hr class="opacity-0 pt-3">
+<p id="scope" class="text-2xl font-bold text-white">1. What "malicious" would have to mean</p>
 <p>A mod menu changes how a game behaves. That is its whole purpose, and some modules affect other players in a room. This page is not about that. It is about the question people actually worry about: does the software harm you or your computer, outside of the game rules, in ways you did not agree to? In practice that comes down to six concrete behaviors, and for each one there is a way to look for it.</p>
-<table>
-<tr><th>Behavior of malware</th><th>Where to look</th><th>What you will find</th></tr>
-<tr><td>Steals login tokens, passwords or session tickets</td><td>Search the source for <code>SessionTicket</code>, <code>AuthToken</code>, <code>OculusNonce</code></td><td>No matches in the menu source. The word <code>password</code> appears only inside a help text for the optional External Photon Bots feature, which the user sets up by hand.</td></tr>
-<tr><td>Sends your files or chat somewhere</td><td>The list of hosts in section 2 and the telemetry schema in section 4</td><td>Usage and crash reports follow a fixed schema that rejects anything else. No chat, voice or file contents are part of it.</td></tr>
-<tr><td>Phones home to an unknown server</td><td>Every <code>http</code> address in the source</td><td>A short, fixed list, shown in the diagram below with the feature each one belongs to.</td></tr>
-<tr><td>Runs hidden code</td><td>The loader source and the pinned key</td><td>One automatic loader (ConsoleU) with a signature check. Described in section 5, including what it can do.</td></tr>
-<tr><td>Hides what it collects</td><td>The <a href="/policy/">privacy policy</a> next to the backend source</td><td>The policy lists every category, and the server code only accepts those fields.</td></tr>
-<tr><td>Cannot be audited</td><td>The license and the repositories</td><td>GPL-3.0. Source for the menu and the backend is public, so anyone can read, build and compare it.</td></tr>
-</table>
+<div class="overflow-x-auto my-3"><table class="w-full text-left text-sm">
+<tr class="bg-gray-700"><th class="p-2 align-top">Behavior of malware</th><th class="p-2 align-top">Where to look</th><th class="p-2 align-top">What you will find</th></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Steals login tokens, passwords or session tickets</td><td class="p-2 align-top border-t border-gray-500">Search the source for <code class="bg-gray-800 px-1 rounded-sm text-orange-200">SessionTicket</code>, <code class="bg-gray-800 px-1 rounded-sm text-orange-200">AuthToken</code>, <code class="bg-gray-800 px-1 rounded-sm text-orange-200">OculusNonce</code></td><td class="p-2 align-top border-t border-gray-500">No matches in the menu source. The word <code class="bg-gray-800 px-1 rounded-sm text-orange-200">password</code> appears only inside a help text for the optional External Photon Bots feature, which the user sets up by hand.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Sends your files or chat somewhere</td><td class="p-2 align-top border-t border-gray-500">The list of hosts in section 2 and the telemetry schema in section 4</td><td class="p-2 align-top border-t border-gray-500">Usage and crash reports follow a fixed schema that rejects anything else. No chat, voice or file contents are part of it.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Phones home to an unknown server</td><td class="p-2 align-top border-t border-gray-500">Every <code class="bg-gray-800 px-1 rounded-sm text-orange-200">http</code> address in the source</td><td class="p-2 align-top border-t border-gray-500">A short, fixed list, shown in the diagram below with the feature each one belongs to.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Runs hidden code</td><td class="p-2 align-top border-t border-gray-500">The loader source and the pinned key</td><td class="p-2 align-top border-t border-gray-500">One automatic loader (ConsoleU) with a signature check. Described in section 5, including what it can do.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Hides what it collects</td><td class="p-2 align-top border-t border-gray-500">The <a class="text-orange-400 hover:underline" href="/policy/">privacy policy</a> next to the backend source</td><td class="p-2 align-top border-t border-gray-500">The policy lists every category, and the server code only accepts those fields.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Cannot be audited</td><td class="p-2 align-top border-t border-gray-500">The license and the repositories</td><td class="p-2 align-top border-t border-gray-500">GPL-3.0. Source for the menu and the backend is public, so anyone can read, build and compare it.</td></tr>
+</table></div>
 
-<h2 id="network">2. Every server the menu talks to</h2>
+<hr class="opacity-0 pt-3">
+<p id="network" class="text-2xl font-bold text-white">2. Every server the menu talks to</p>
 <p>The list below was produced by searching the whole menu source for web addresses, so it is complete for code that ships in the menu. The game itself (Photon, PlayFab and the like) talks to its own servers as it always does and is not shown.</p>
 
-<figure>
-<svg viewBox="0 0 900 460" role="img" aria-labelledby="t1 d1">
+<figure class="my-4">
+<svg class="diagram" viewBox="0 0 900 460" role="img" aria-labelledby="t1 d1">
 <title id="t1">Servers contacted by the menu</title>
 <desc id="d1">The menu is on the left. Eight outside hosts are on the right, each labeled with the feature that uses it.</desc>
 <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="tipfill"/></marker></defs>
@@ -160,30 +171,32 @@ svg .tipfill { fill: var(--muted); }
 
 <text class="small" x="20" y="448">Orange outline: contacted by the menu on its own. Plain outline: tied to a feature you use.</text>
 </svg>
-<figcaption>Figure 1. Hosts the menu contacts. A few more addresses appear in the source (for example nodejs.org in the External Photon Bots setup, and links the menu simply opens in your browser when you click a credits entry). Those are links or prompted steps, not background traffic.</figcaption>
+<figcaption class="opacity-60 text-sm mt-1">Figure 1. Hosts the menu contacts. A few more addresses appear in the source (for example nodejs.org in the External Photon Bots setup, and links the menu simply opens in your browser when you click a credits entry). Those are links or prompted steps, not background traffic.</figcaption>
 </figure>
 
 <p>Reproduce this list yourself from a copy of the menu source:</p>
-<pre><code>grep -rhoE "https?://[^/\"' ]+" --include=*.cs . | sort -u</code></pre>
+<pre class="bg-gray-800 rounded-sm p-3 my-3 overflow-x-auto text-sm"><code class="bg-gray-800 px-1 rounded-sm text-orange-200">grep -rhoE "https?://[^/\"' ]+" --include=*.cs . | sort -u</code></pre>
 <p>Most of the results are license headers pointing to gnu.org and code credits pointing to the source repository.</p>
 
-<h2 id="data">3. What the backend stores</h2>
-<p>This is a summary of the <a href="/policy/">privacy policy</a>. The policy is the full text. Each row also matches what the server code in the backend repository will accept.</p>
-<table>
-<tr><th>Item</th><th>Stored</th><th>Not stored</th></tr>
-<tr><td>Your IP address</td><td>A keyed hash (HMAC-SHA256) used as your identity for the friend system. Raw addresses live in memory only, for rate limiting, and are dropped within about an hour.</td><td>The raw address on disk.</td></tr>
-<tr><td>Friend system</td><td>IP hash, Gorilla Tag user ID and display name, so friends can see names while you are offline. Pairs of hashes with a relationship status.</td><td>Messages between friends (relayed, not kept). Room codes (memory only, deleted when you leave).</td></tr>
-<tr><td>Polls</td><td>IP hash and your choice.</td><td>Anything else.</td></tr>
-<tr><td>Text to speech</td><td>Nothing.</td><td>The text you submit.</td></tr>
-<tr><td>Usage reports</td><td>A random install ID (kept only as a keyed hash), menu and game version, store, PC or VR, counts, module names, yes/no feature flags, theme name. Kept for 180 days as daily totals.</td><td>User ID, display name, room code, IP address, chat, voice, file contents.</td></tr>
-<tr><td>Crash reports</td><td>System details, the last 60 seconds of network event names, toggled modules, and the part of the Unity log after a crash. User names in paths, IP addresses, email addresses and long IDs are removed on your machine and again on the server.</td><td>Anything while the game is running normally. A report is only sent after an abnormal exit or a sustained low frame rate. The cleaning is best effort, as the policy says plainly.</td></tr>
-</table>
+<hr class="opacity-0 pt-3">
+<p id="data" class="text-2xl font-bold text-white">3. What the backend stores</p>
+<p>This is a summary of the <a class="text-orange-400 hover:underline" href="/policy/">privacy policy</a>. The policy is the full text. Each row also matches what the server code in the backend repository will accept.</p>
+<div class="overflow-x-auto my-3"><table class="w-full text-left text-sm">
+<tr class="bg-gray-700"><th class="p-2 align-top">Item</th><th class="p-2 align-top">Stored</th><th class="p-2 align-top">Not stored</th></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Your IP address</td><td class="p-2 align-top border-t border-gray-500">A keyed hash (HMAC-SHA256) used as your identity for the friend system. Raw addresses live in memory only, for rate limiting, and are dropped within about an hour.</td><td class="p-2 align-top border-t border-gray-500">The raw address on disk.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Friend system</td><td class="p-2 align-top border-t border-gray-500">IP hash, Gorilla Tag user ID and display name, so friends can see names while you are offline. Pairs of hashes with a relationship status.</td><td class="p-2 align-top border-t border-gray-500">Messages between friends (relayed, not kept). Room codes (memory only, deleted when you leave).</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Polls</td><td class="p-2 align-top border-t border-gray-500">IP hash and your choice.</td><td class="p-2 align-top border-t border-gray-500">Anything else.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Text to speech</td><td class="p-2 align-top border-t border-gray-500">Nothing.</td><td class="p-2 align-top border-t border-gray-500">The text you submit.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Usage reports</td><td class="p-2 align-top border-t border-gray-500">A random install ID (kept only as a keyed hash), menu and game version, store, PC or VR, counts, module names, yes/no feature flags, theme name. Kept for 180 days as daily totals.</td><td class="p-2 align-top border-t border-gray-500">User ID, display name, room code, IP address, chat, voice, file contents.</td></tr>
+<tr><td class="p-2 align-top border-t border-gray-500">Crash reports</td><td class="p-2 align-top border-t border-gray-500">System details, the last 60 seconds of network event names, toggled modules, and the part of the Unity log after a crash. User names in paths, IP addresses, email addresses and long IDs are removed on your machine and again on the server.</td><td class="p-2 align-top border-t border-gray-500">Anything while the game is running normally. A report is only sent after an abnormal exit or a sustained low frame rate. The cleaning is best effort, as the policy says plainly.</td></tr>
+</table></div>
 
-<h2 id="telemetry">4. How usage reports work, step by step</h2>
+<hr class="opacity-0 pt-3">
+<p id="telemetry" class="text-2xl font-bold text-white">4. How usage reports work, step by step</p>
 <p>Usage reporting is the most frequent automatic network call, so it gets the most scrutiny. A report travels through the stages below. The checks on the server run before anything is written to the database.</p>
 
-<figure>
-<svg viewBox="0 0 900 330" role="img" aria-labelledby="t2 d2">
+<figure class="my-4">
+<svg class="diagram" viewBox="0 0 900 330" role="img" aria-labelledby="t2 d2">
 <title id="t2">Usage report pipeline</title>
 <desc id="d2">A report goes from the menu through size, schema, rate limit and install gate checks, then the install ID is hashed and only daily totals are stored. A separate box lists what a report never contains.</desc>
 <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="tipfill"/></marker></defs>
@@ -229,14 +242,15 @@ svg .tipfill { fill: var(--muted); }
 <text x="30" y="260">Chat      Voice      File contents      What you did inside a feature</text>
 <text class="small" x="30" y="286">The feature flags say only that something was used (for example "opened the friends page"), never what happened there.</text>
 </svg>
-<figcaption>Figure 2. Path of a usage report. Stages 2 to 4 are in <code>telemetry.js</code> and <code>installGate.js</code> in the backend repository.</figcaption>
+<figcaption class="opacity-60 text-sm mt-1">Figure 2. Path of a usage report. Stages 2 to 4 are in <code class="bg-gray-800 px-1 rounded-sm text-orange-200">telemetry.js</code> and <code class="bg-gray-800 px-1 rounded-sm text-orange-200">installGate.js</code> in the backend repository.</figcaption>
 </figure>
 
-<h2 id="consoleu">5. ConsoleU: the one piece of outside code</h2>
+<hr class="opacity-0 pt-3">
+<p id="consoleu" class="text-2xl font-bold text-white">5. ConsoleU: the one piece of outside code</p>
 <p>This is the part that deserves the most honesty. When the menu starts, it loads ConsoleU (Console), a separate service run at gtconsole.space. ConsoleU is used for announcements, moderation, and switching mods on or off. It is a runtime that executes inside the game process, which means it is code that runs on your computer and is not part of the menu itself. If you are looking for the place where a bad actor could do the most damage, this is it, so here is exactly what stands in the way.</p>
 
-<figure>
-<svg viewBox="0 0 900 300" role="img" aria-labelledby="t3 d3">
+<figure class="my-4">
+<svg class="diagram" viewBox="0 0 900 300" role="img" aria-labelledby="t3 d3">
 <title id="t3">ConsoleU chain of trust</title>
 <desc id="d3">The menu asks for a signed manifest, verifies the signature against a pinned key, downloads the runtime, checks size and SHA-256, and only then loads it. Any failed check means nothing is loaded.</desc>
 <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="tipfill"/></marker></defs>
@@ -286,32 +300,34 @@ svg .tipfill { fill: var(--muted); }
 <text x="30" y="230">The runtime is not loaded. A failed signature, a wrong size and a wrong hash all end the same way.</text>
 <text class="small" x="30" y="256">Verification code: Backend/ConsoleULoader.cs in the menu source (search for ReleasePublicKey and Verify).</text>
 </svg>
-<figcaption>Figure 3. How the menu decides whether to run ConsoleU. The public key is a constant inside the menu, so a server that does not hold the matching private key cannot hand it code that passes.</figcaption>
+<figcaption class="opacity-60 text-sm mt-1">Figure 3. How the menu decides whether to run ConsoleU. The public key is a constant inside the menu, so a server that does not hold the matching private key cannot hand it code that passes.</figcaption>
 </figure>
 
-<div class="note">
-<b>What this does and does not protect against.</b> It protects against someone intercepting or swapping the download, and against the hosting server being tampered with by anyone who lacks the signing key. It does not make the runtime harmless in itself: whoever holds the signing key decides what the runtime does, and an administrator can use it to show announcements, switch mods off, disable the menu and grant cosmetics. The loader source is public at tianjo.cc/Console/Client, and the policy states that gtconsole.space is a separate service with its own data practices.
+<div class="bg-gray-700 p-3 rounded-sm border-l-4 border-orange-400 my-3">
+<b class="text-white">What this does and does not protect against.</b> It protects against someone intercepting or swapping the download, and against the hosting server being tampered with by anyone who lacks the signing key. It does not make the runtime harmless in itself: whoever holds the signing key decides what the runtime does, and an administrator can use it to show announcements, switch mods off, disable the menu and grant cosmetics. The loader source is public at tianjo.cc/Console/Client, and the policy states that gtconsole.space is a separate service with its own data practices.
 </div>
 
-<h2 id="server">6. How the backend protects itself</h2>
+<hr class="opacity-0 pt-3">
+<p id="server" class="text-2xl font-bold text-white">6. How the backend protects itself</p>
 <p>A backend that holds friend lists and usage numbers has to be hard to abuse, because abuse of it would hurt the people it serves. These are properties of the code in the backend repository, each one checkable by reading the file named.</p>
-<ul>
-<li><b>Read-only static pages.</b> The page server only serves files under <code>public/</code>, only from a short list of file types, rejects <code>..</code> segments, hidden files, backslashes and null bytes, and follows symbolic links only to resolve them back inside that folder. SVG files are excluded because they can carry scripts. (<code>frontend.js</code>)</li>
-<li><b>Security headers.</b> A strict Content-Security-Policy, <code>X-Content-Type-Options</code>, <code>X-Frame-Options</code>, no referrer, same-origin resource policy, and HSTS. (<code>frontend.js</code>)</li>
-<li><b>No cross-site writes.</b> Any request that is not a plain read is refused when the browser says it came from another site or the Origin does not match the host. (<code>index.js</code>)</li>
-<li><b>Input is validated, not trusted.</b> Reports have a size cap and a strict schema. Free text must match a safe alphabet. Counts are bounded. (<code>telemetry.js</code>, <code>crashes.js</code>)</li>
-<li><b>Rate limits that cannot be spoofed by a header.</b> The real client address is taken from a forwarding header only when the connection comes from a trusted proxy range. Limits are per address, and install reports have their own gate. (<code>index.js</code>, <code>installGate.js</code>)</li>
-<li><b>Installers come from the public source.</b> The <code>/win</code> and <code>/ps</code> scripts are fetched from the public source repository, with redirects limited to HTTPS on the same host, so what you download here is the file that is in git. (<code>index.js</code>)</li>
-<li><b>Safe updates.</b> The server updates itself with dependency install scripts turned off, and can be set to require signed commits before it pulls. (<code>index.js</code>)</li>
-<li><b>Admin tools are not public.</b> The admin dashboard accepts private-network clients only, or a protected tunnel with a second factor. (README)</li>
-<li><b>See which version is live.</b> <code>GET /status</code> returns the commit the server is running, so you can compare it with the repository.</li>
+<ul class="list-disc pl-5 space-y-2">
+<li><b class="text-white">Read-only static pages.</b> The page server only serves files under <code class="bg-gray-800 px-1 rounded-sm text-orange-200">public/</code>, only from a short list of file types, rejects <code class="bg-gray-800 px-1 rounded-sm text-orange-200">..</code> segments, hidden files, backslashes and null bytes, and follows symbolic links only to resolve them back inside that folder. SVG files are excluded because they can carry scripts. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">frontend.js</code>)</li>
+<li><b class="text-white">Security headers.</b> A strict Content-Security-Policy, <code class="bg-gray-800 px-1 rounded-sm text-orange-200">X-Content-Type-Options</code>, <code class="bg-gray-800 px-1 rounded-sm text-orange-200">X-Frame-Options</code>, no referrer, same-origin resource policy, and HSTS. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">frontend.js</code>)</li>
+<li><b class="text-white">No cross-site writes.</b> Any request that is not a plain read is refused when the browser says it came from another site or the Origin does not match the host. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">index.js</code>)</li>
+<li><b class="text-white">Input is validated, not trusted.</b> Reports have a size cap and a strict schema. Free text must match a safe alphabet. Counts are bounded. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">telemetry.js</code>, <code class="bg-gray-800 px-1 rounded-sm text-orange-200">crashes.js</code>)</li>
+<li><b class="text-white">Rate limits that cannot be spoofed by a header.</b> The real client address is taken from a forwarding header only when the connection comes from a trusted proxy range. Limits are per address, and install reports have their own gate. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">index.js</code>, <code class="bg-gray-800 px-1 rounded-sm text-orange-200">installGate.js</code>)</li>
+<li><b class="text-white">Installers come from the public source.</b> The <code class="bg-gray-800 px-1 rounded-sm text-orange-200">/win</code> and <code class="bg-gray-800 px-1 rounded-sm text-orange-200">/ps</code> scripts are fetched from the public source repository, with redirects limited to HTTPS on the same host, so what you download here is the file that is in git. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">index.js</code>)</li>
+<li><b class="text-white">Safe updates.</b> The server updates itself with dependency install scripts turned off, and can be set to require signed commits before it pulls. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">index.js</code>)</li>
+<li><b class="text-white">Admin tools are not public.</b> The admin dashboard accepts private-network clients only, or a protected tunnel with a second factor. (README)</li>
+<li><b class="text-white">See which version is live.</b> <code class="bg-gray-800 px-1 rounded-sm text-orange-200">GET /status</code> returns the commit the server is running, so you can compare it with the repository.</li>
 </ul>
 
-<h2 id="verify">7. Verify it yourself</h2>
+<hr class="opacity-0 pt-3">
+<p id="verify" class="text-2xl font-bold text-white">7. Verify it yourself</p>
 <p>Three independent routes lead to the same question. You do not need to do all of them. Any one that you carry out is stronger evidence than this page.</p>
 
-<figure>
-<svg viewBox="0 0 900 360" role="img" aria-labelledby="t4 d4">
+<figure class="my-4">
+<svg class="diagram" viewBox="0 0 900 360" role="img" aria-labelledby="t4 d4">
 <title id="t4">Three ways to verify the menu</title>
 <desc id="d4">Public source code leads to three checks: read it, build it and compare, and watch its network traffic. All three lead to your own conclusion.</desc>
 <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="tipfill"/></marker></defs>
@@ -352,12 +368,12 @@ svg .tipfill { fill: var(--muted); }
 <rect class="okbox" x="300" y="305" width="300" height="45" rx="8"/>
 <text class="head" x="450" y="333" text-anchor="middle">Your own conclusion</text>
 </svg>
-<figcaption>Figure 4. Three routes to verification, from cheapest to most thorough.</figcaption>
+<figcaption class="opacity-60 text-sm mt-1">Figure 4. Three routes to verification, from cheapest to most thorough.</figcaption>
 </figure>
 
-<h3>Read it</h3>
-<p>The menu source is at <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu">tianjo.cc/goldentrophy/iis.Stupid.Menu</a>. From a copy of it:</p>
-<pre><code># credentials the game uses to log in (expect no matches)
+<p class="font-medium opacity-40 text-lg">Read it</p>
+<p>The menu source is at <a class="text-orange-400 hover:underline" href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu">tianjo.cc/goldentrophy/iis.Stupid.Menu</a>. From a copy of it:</p>
+<pre class="bg-gray-800 rounded-sm p-3 my-3 overflow-x-auto text-sm"><code class="bg-gray-800 px-1 rounded-sm text-orange-200"># credentials the game uses to log in (expect no matches)
 grep -rniE "SessionTicket|AuthToken|OculusNonce" --include=*.cs .
 
 # every web address in the code
@@ -369,37 +385,87 @@ grep -rn "Process.Start\|ProcessStartInfo" --include=*.cs .
 # the ConsoleU checks and the pinned key
 grep -n "ReleasePublicKey\|Verify\|Sha256" Backend/ConsoleULoader.cs</code></pre>
 
-<h3>Build it and compare</h3>
-<p>The project file is <code>iiMenu.csproj</code>. It needs the game's own libraries, which you copy from your own Gorilla Tag install into <code>References/Managed</code>. Then:</p>
-<pre><code>dotnet build iiMenu.csproj -c Release</code></pre>
-<p>Open both your build and the release DLL in a decompiler such as ILSpy or dnSpy, and compare the decompiled code. Compare code rather than file hashes. The build stamps the time of the build into <code>PluginInfo.cs</code>, so two honest builds of the same source never have identical bytes.</p>
+<p class="font-medium opacity-40 text-lg">Build it and compare</p>
+<p>The project file is <code class="bg-gray-800 px-1 rounded-sm text-orange-200">iiMenu.csproj</code>. It needs the game's own libraries, which you copy from your own Gorilla Tag install into <code class="bg-gray-800 px-1 rounded-sm text-orange-200">References/Managed</code>. Then:</p>
+<pre class="bg-gray-800 rounded-sm p-3 my-3 overflow-x-auto text-sm"><code class="bg-gray-800 px-1 rounded-sm text-orange-200">dotnet build iiMenu.csproj -c Release</code></pre>
+<p>Open both your build and the release DLL in a decompiler such as ILSpy or dnSpy, and compare the decompiled code. Compare code rather than file hashes. The build stamps the time of the build into <code class="bg-gray-800 px-1 rounded-sm text-orange-200">PluginInfo.cs</code>, so two honest builds of the same source never have identical bytes.</p>
 
-<h3>Watch it run</h3>
+<p class="font-medium opacity-40 text-lg">Watch it run</p>
 <p>Run the game with a traffic capture tool such as Wireshark or Fiddler, or look at the connections list in Windows Resource Monitor. Filter out the game's own servers. What remains should match Figure 1, and the usage reports to iidk.online should look like the fields in section 4: small JSON bodies with counts and flags, no names or room codes.</p>
 
-<h3>Check the backend</h3>
-<ul>
-<li>Open <a href="/license">/license</a> for the license the backend is published under.</li>
-<li>Open <a href="/status">/status</a> and compare the commit with the public backend repository at tianjo.cc/goldentrophy/iidk.online.</li>
-<li>Read <a href="/policy/">/policy/</a>, then read <code>telemetry.js</code> and <code>crashes.js</code> and confirm the code accepts nothing the policy does not list.</li>
+<p class="font-medium opacity-40 text-lg">Check the backend</p>
+<ul class="list-disc pl-5 space-y-2">
+<li>Open <a class="text-orange-400 hover:underline" href="/license">/license</a> for the license the backend is published under.</li>
+<li>Open <a class="text-orange-400 hover:underline" href="/status">/status</a> and compare the commit with the public backend repository at tianjo.cc/goldentrophy/iidk.online.</li>
+<li>Read <a class="text-orange-400 hover:underline" href="/policy/">/policy/</a>, then read <code class="bg-gray-800 px-1 rounded-sm text-orange-200">telemetry.js</code> and <code class="bg-gray-800 px-1 rounded-sm text-orange-200">crashes.js</code> and confirm the code accepts nothing the policy does not list.</li>
 </ul>
 
-<h2 id="limits">8. What this page cannot prove</h2>
-<div class="note bad">
+<hr class="opacity-0 pt-3">
+<p id="limits" class="text-2xl font-bold text-white">8. What this page cannot prove</p>
+<div class="bg-gray-700 p-3 rounded-sm border-l-4 border-red-400 my-3">
 Honest limits, so you can decide how much weight to give the rest.
 </div>
-<ul>
-<li><b>A page is not an audit.</b> This text was written by the project. It is a map to evidence, not evidence itself. The evidence is the source and your own checks.</li>
-<li><b>You are trusting whatever you downloaded.</b> Open source only helps if the binary you run matches the source. The build and compare route above is how you close that gap, and it takes some effort.</li>
-<li><b>ConsoleU is controlled by a third party service.</b> The signature check proves that code came from whoever holds the signing key. It does not prove what that code does. If that gap matters to you, read the loader source and the policy for the service before running the menu.</li>
-<li><b>Crash log cleaning is best effort.</b> The policy says so too. Unusual data could survive it.</li>
-<li><b>This is not a statement about the game's rules.</b> Using a mod menu can break the terms of service of Gorilla Tag and may put an account at risk. The menu is not affiliated with Gorilla Tag or Another Axiom LLC.</li>
-<li><b>Things change.</b> Code is updated often. The hosts and fields above describe the source at the time this page was written, so re-run the commands on the version you actually use.</li>
+<ul class="list-disc pl-5 space-y-2">
+<li><b class="text-white">A page is not an audit.</b> This text was written by the project. It is a map to evidence, not evidence itself. The evidence is the source and your own checks.</li>
+<li><b class="text-white">You are trusting whatever you downloaded.</b> Open source only helps if the binary you run matches the source. The build and compare route above is how you close that gap, and it takes some effort.</li>
+<li><b class="text-white">ConsoleU is controlled by a third party service.</b> The signature check proves that code came from whoever holds the signing key. It does not prove what that code does. If that gap matters to you, read the loader source and the policy for the service before running the menu.</li>
+<li><b class="text-white">Crash log cleaning is best effort.</b> The policy says so too. Unusual data could survive it.</li>
+<li><b class="text-white">This is not a statement about the game's rules.</b> Using a mod menu can break the terms of service of Gorilla Tag and may put an account at risk. The menu is not affiliated with Gorilla Tag or Another Axiom LLC.</li>
+<li><b class="text-white">Things change.</b> Code is updated often. The hosts and fields above describe the source at the time this page was written, so re-run the commands on the version you actually use.</li>
 </ul>
 
-<h2 id="contact">9. Report a problem</h2>
-<p>If you find something in the menu or the backend that contradicts this page, that is a bug in either the page or the software, and it should be fixed. Report it privately through the GitHub security form for the backend repository (github.com/iiDk-the-actual/iidk.online, under Security, then Advisories) or by email to <code>admin@goldentrophy.software</code>.</p>
+<hr class="opacity-0 pt-3">
+<p id="contact" class="text-2xl font-bold text-white">9. Report a problem</p>
+<p>If you find something in the menu or the backend that contradicts this page, that is a bug in either the page or the software, and it should be fixed. Report it privately through the GitHub security form for the backend repository (github.com/iiDk-the-actual/iidk.online, under Security, then Advisories) or by email to <code class="bg-gray-800 px-1 rounded-sm text-orange-200">admin@goldentrophy.software</code>.</p>
 
-</main>
+
+                 </div>
+
+                        </div>
+                </div>
+        </div>
+    </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/particles.js/2.0.0/particles.min.js"></script>
+<script>
+  particlesJS('particles-js', {
+    particles: {
+      number: { value: 80, density: { enable: true, value_area: 800 } },
+      color: { value: '#fb923c' },
+      shape: { type: 'circle' },
+      opacity: { value: 1, random: false },
+      size: { value: 3, random: true },
+      line_linked: {
+        enable: true,
+        distance: 150,
+        color: '#fb923c',
+        opacity: 1,
+        width: 1
+      },
+      move: {
+        enable: true,
+        speed: 2,
+        direction: 'none',
+        random: false,
+        straight: false,
+        out_mode: 'out',
+        bounce: false
+      }
+    },
+    interactivity: {
+      detect_on: 'window',
+      events: {
+        onhover: { enable: false, mode: 'grab' },
+        onclick: { enable: false, mode: 'push' },
+        resize: false
+      },
+      modes: {
+        grab: { distance: 140, line_linked: { opacity: 0.6 } },
+        push: { particles_nb: 3 }
+      }
+    },
+    retina_detect: true
+  });
+</script>
 </body>
 </html>
