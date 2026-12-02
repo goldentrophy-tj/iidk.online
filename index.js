@@ -1316,6 +1316,10 @@ const server = http.createServer(async (request, response) => {
             await fsp.writeFile('./reportdata.json', JSON.stringify(newData, null, 2), 'utf8');
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
         } else if (request.method === 'POST' && request.url === '/vote') {
+            // The menu connects to the WebSocket on launch, so a vote from a client that is not connected did not come from the menu
+            if (!connectedIps.has(clientIp)) {
+                response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
+            }
             if (voteIntervals[clientIp] && Date.now() - voteIntervals[clientIp] < (1000*(60*60))) {
                 response.writeHead(429).end(JSON.stringify({ status: 429 })); return;
             }
@@ -1465,6 +1469,9 @@ const server = http.createServer(async (request, response) => {
             await refreshServerData();
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
         } else if (request.method === 'POST' && request.url === '/tts') {
+            if (!connectedIps.has(clientIp)) {
+                response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
+            }
             if (ttsRequestTimes[clientIp] && Date.now() - ttsRequestTimes[clientIp] < 1000) {
                 response.writeHead(429).end(JSON.stringify({ status: 429, error: "Too many TTS requests" }));
                 return;
@@ -1645,6 +1652,12 @@ const server = http.createServer(async (request, response) => {
                     return;
                 }
 
+                if (!checkOnline(ipHash) || !presence.has(ipHash)) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                    return;
+                }
+
                 const data = await readRequestBody(request);
 
                 if (!data.uid || typeof data.uid !== 'string') {
@@ -1701,6 +1714,8 @@ const wsServer = new ws.Server({ server: server, maxPayload: 256 * 1024 });
 const MAX_SOCKETS = 20000;
 const socketIntervals = {};
 let connectedClients = new Map();
+// Addresses with an open socket. /vote and /tts carry no friend key, so they are matched by address
+const connectedIps = new Map();
 const connectIntervals = {};
 
 function checkOnline(ipHash) {
@@ -1730,6 +1745,7 @@ wsServer.on('connection', (socket, request) => {
     connectIntervals[ipHash] = Date.now();
 
     connectedClients.set(ipHash, socket);
+    connectedIps.set(clientIp, (connectedIps.get(clientIp) || 0) + 1);
     console.log(`Client connected: ${ipHash} (#${connectedClients.size})`);
 
     socket.on('message', async message => {
@@ -1845,6 +1861,8 @@ wsServer.on('connection', (socket, request) => {
     socket.on('close', () => {
         connectedClients.delete(ipHash);
         presence.delete(ipHash);
+        const open = (connectedIps.get(clientIp) || 1) - 1;
+        if (open > 0) connectedIps.set(clientIp, open); else connectedIps.delete(clientIp);
         console.log(`Client disconnected: ${ipHash}`);
     });
 
