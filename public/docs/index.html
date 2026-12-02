@@ -35,6 +35,8 @@
     z-index: -1;
     opacity: 0.3;
 }
+html { scroll-behavior: smooth; }
+[id] { scroll-margin-top: 1rem; }
 </style>
 </head>
 <body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
@@ -43,7 +45,7 @@
     <div>
 
         <div class="min-h-screen items-center justify-center p-4">
-            <div class="mx-auto max-w-5xl px-0 md:px-4">
+            <div class="mx-auto max-w-6xl px-0 md:px-4">
                 <div class="pt-5"></div>
               <div class="flex flex-col justify-center items-center">
                 <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/icon.png" width="200" alt="">
@@ -70,11 +72,13 @@
                 </div>
 
                 <div class="pt-4"></div>
-                <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
-<div class="grid grid-cols-2 md:grid-cols-3 gap-1"><a href="#overview" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Overview</a><a href="#quickstart" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Quick start</a><a href="#lifecycle" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Plugin lifecycle</a><a href="#examples" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Examples</a><a href="#reference" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">API reference</a><a href="#categories" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Categories</a><a href="#legacy" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Legacy plugins</a><a href="#publishing" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Publishing</a><a href="#trouble" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Troubleshooting</a></div>
+                <div class="md:flex md:gap-2 md:items-start">
+<nav aria-label="Documentation" class="hidden md:block w-56 shrink-0 self-start sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto bg-gray-600 rounded-sm drop-shadow p-2 text-white text-sm"><p class="font-bold text-orange-400 px-2 pb-1">Plugin API</p><a href="#overview" data-nav="overview" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Overview</a><a href="#quickstart" data-nav="quickstart" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Quick start</a><a href="#lifecycle" data-nav="lifecycle" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Plugin lifecycle</a><a href="#examples" data-nav="examples" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Examples</a><a href="#ex-toggle" data-nav="ex-toggle" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">Toggle every frame</a><a href="#ex-category" data-nav="ex-category" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">Your own category</a><a href="#ex-settings" data-nav="ex-settings" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">Saving settings</a><a href="#ex-others" data-nav="ex-others" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">Other buttons</a><a href="#reference" data-nav="reference" class="block rounded-sm px-2 py-1 hover:bg-gray-800">API reference</a><a href="#r-version" data-nav="r-version" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">PluginApi / Attribute</a><a href="#r-base" data-nav="r-base" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">PluginBase</a><a href="#r-context" data-nav="r-context" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">PluginContext</a><a href="#r-button" data-nav="r-button" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">PluginButton</a><a href="#r-settings" data-nav="r-settings" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">PluginSettings</a><a href="#r-input" data-nav="r-input" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">Input and game</a><a href="#r-info" data-nav="r-info" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">ButtonInfo</a><a href="#r-rules" data-nav="r-rules" class="block rounded-sm pl-5 pr-2 py-0.5 opacity-70 hover:opacity-100 hover:bg-gray-800">Compatibility rules</a><a href="#categories" data-nav="categories" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Categories</a><a href="#legacy" data-nav="legacy" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Legacy plugins</a><a href="#publishing" data-nav="publishing" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Publishing</a><a href="#trouble" data-nav="trouble" class="block rounded-sm px-2 py-1 hover:bg-gray-800">Troubleshooting</a></nav>
+                <div class="flex-1 min-w-0">
+                <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white md:hidden mb-2">
+<div class="grid grid-cols-2 gap-1 md:hidden"><a href="#overview" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Overview</a><a href="#quickstart" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Quick start</a><a href="#lifecycle" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Plugin lifecycle</a><a href="#examples" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Examples</a><a href="#reference" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">API reference</a><a href="#categories" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Categories</a><a href="#legacy" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Legacy plugins</a><a href="#publishing" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Publishing</a><a href="#trouble" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Troubleshooting</a></div>
                 </div>
 
-                <div class="pt-2"></div>
                 <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
 <hr class="opacity-0 pt-3">
 <p class="text-2xl font-bold text-white" id="overview">Overview</p><p>Plugins are .NET class libraries (<code class="bg-gray-800 px-1 rounded-sm">.dll</code> files) that the menu loads at startup. They can add buttons and categories, run code every frame, store settings, and read what is going on in the game and the menu.</p><p class="pt-2">There are two kinds of plugin:</p><ul class="list-disc pl-5 space-y-2"><li><b>API plugins</b> (recommended). Derive from <code class="bg-gray-800 px-1 rounded-sm">PluginBase</code> and use only the types in the <code class="bg-gray-800 px-1 rounded-sm">iiMenu.API</code> namespace. This API is stable: it only ever grows, so a plugin built today keeps working in later menu releases, and everything a plugin adds is removed for you when it is disabled.</li><li><b>Legacy plugins</b>. Public static methods that call straight into the menu's internal code. They still load, but internals can change in any release and break them. See <a href="#legacy" class="text-orange-400"><u>Legacy plugins</u></a>.</li></ul><p class="pt-2">The menu picks the kind itself: if a plugin contains a class that derives from <code class="bg-gray-800 px-1 rounded-sm">PluginBase</code>, it is an API plugin.</p>
@@ -179,10 +183,35 @@ status.SetLabel("Status: &lt;color=green&gt;OK&lt;/color&gt;");</code></pre>
                 <p class="text-white opacity-50 py-2 text-sm">
                   Copyright &copy; 2026 Goldentrophy Software. Free software under the GNU General Public License, version 3 or later.
                 </p>
+                </div>
+                </div>
             </div>
         </div>
     </div>
 
+<script>
+  (function () {
+    var links = {};
+    document.querySelectorAll('[data-nav]').forEach(function (l) { links[l.dataset.nav] = l; });
+    var current = null;
+    function mark(id) {
+      if (current === id || !links[id]) return;
+      if (current) links[current].classList.remove('text-orange-400', 'bg-gray-800');
+      links[id].classList.add('text-orange-400', 'bg-gray-800');
+      current = id;
+    }
+    var targets = Object.keys(links).map(function (id) { return document.getElementById(id); }).filter(Boolean);
+    function update() {
+      var active = targets[0];
+      for (var i = 0; i < targets.length; i++) {
+        if (targets[i].getBoundingClientRect().top <= 120) active = targets[i]; else break;
+      }
+      if (active) mark(active.id);
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+  })();
+</script>
 <script>
   document.getElementById('return-link').addEventListener('click', function (e) {
     if (history.length > 1) {
