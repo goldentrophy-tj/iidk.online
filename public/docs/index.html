@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plugin API - ii's Stupid Menu</title>
+    <meta name="referrer" content="no-referrer">
+    <meta name="description" content="How to write plugins for ii's Stupid Menu: setup, the stable plugin API, examples, legacy plugins and publishing.">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#ff8000">
+    <link rel="canonical" href="https://iidk.online/docs/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="ii's Stupid Menu">
+    <meta property="og:title" content="Plugin API - ii's Stupid Menu">
+    <meta property="og:description" content="How to write plugins for ii's Stupid Menu: setup, the stable plugin API, examples, legacy plugins and publishing.">
+    <meta property="og:url" content="https://iidk.online/docs/">
+    <meta property="og:image" content="https://iidk.online/logo.png">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:image:alt" content="ii's Stupid Menu logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Plugin API - ii's Stupid Menu">
+    <meta name="twitter:description" content="How to write plugins for ii's Stupid Menu: setup, the stable plugin API, examples, legacy plugins and publishing.">
+    <meta name="twitter:image" content="https://iidk.online/logo.png">
+    <link rel="icon" type="image/png" href="/icon.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <style>
+@import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Noto+Color+Emoji&family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&family=Rubik:ital,wght@0,300..900;1,300..900&display=swap');
+
+#particles-js {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    opacity: 0.3;
+}
+</style>
+</head>
+<body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
+    <div id="particles-js"></div>
+
+    <div>
+
+        <div class="min-h-screen items-center justify-center p-4">
+            <div class="mx-auto max-w-5xl px-0 md:px-4">
+                <div class="pt-5"></div>
+              <div class="flex flex-col justify-center items-center">
+                <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/icon.png" width="200" alt="">
+                <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/title.png" width="350" alt="ii's Stupid Menu">
+              </div>
+
+                <div class="pt-2"></div>
+
+                <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-center justify-center gap-1 text-white">
+                <p class="text-2xl font-bold text-orange-400">Plugin API</p>
+                <p class="opacity-50">Write your own plugins for ii's Stupid Menu</p>
+                </div>
+
+                <div class="pt-4 flex flex-wrap items-center justify-center gap-1">
+                  <a href="/" id="return-link"><button class="bg-orange-400 hover:bg-orange-500 text-white font-bold py-2 px-4 rounded-sm transition-all active:border-2 active:border-orange-200">
+  <i class="fa-solid fa-arrow-left"></i> Return
+</button></a>
+                  <a href="https://tianjo.cc/goldentrophy/iis.Plugin.Template"><button class="border border-gray-500 text-white font-bold py-2 px-4 rounded-sm hover:border-gray-300 transition-all">
+  <i class="fa-brands fa-git-alt"></i> Plugin template
+</button></a>
+                  <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/src/branch/master/API/PluginAPI.cs"><button class="border border-gray-500 text-white font-bold py-2 px-4 rounded-sm hover:border-gray-300 transition-all">
+  <i class="fa-solid fa-code"></i> API source
+</button></a>
+                </div>
+
+                <div class="pt-4"></div>
+                <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+<div class="grid grid-cols-2 md:grid-cols-3 gap-1"><a href="#overview" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Overview</a><a href="#quickstart" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Quick start</a><a href="#lifecycle" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Plugin lifecycle</a><a href="#examples" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Examples</a><a href="#reference" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">API reference</a><a href="#categories" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Categories</a><a href="#legacy" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Legacy plugins</a><a href="#publishing" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Publishing</a><a href="#trouble" class="bg-gray-800 hover:bg-gray-700 rounded-sm px-3 py-2 text-white">Troubleshooting</a></div>
+                </div>
+
+                <div class="pt-2"></div>
+                <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="overview">Overview</p><p>Plugins are .NET class libraries (<code class="bg-gray-800 px-1 rounded-sm">.dll</code> files) that the menu loads at startup. They can add buttons and categories, run code every frame, store settings, and read what is going on in the game and the menu.</p><p class="pt-2">There are two kinds of plugin:</p><ul class="list-disc pl-5 space-y-2"><li><b>API plugins</b> (recommended). Derive from <code class="bg-gray-800 px-1 rounded-sm">PluginBase</code> and use only the types in the <code class="bg-gray-800 px-1 rounded-sm">iiMenu.API</code> namespace. This API is stable: it only ever grows, so a plugin built today keeps working in later menu releases, and everything a plugin adds is removed for you when it is disabled.</li><li><b>Legacy plugins</b>. Public static methods that call straight into the menu's internal code. They still load, but internals can change in any release and break them. See <a href="#legacy" class="text-orange-400"><u>Legacy plugins</u></a>.</li></ul><p class="pt-2">The menu picks the kind itself: if a plugin contains a class that derives from <code class="bg-gray-800 px-1 rounded-sm">PluginBase</code>, it is an API plugin.</p>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="quickstart">Quick start</p><p>The plugin template has the project, game references and an auto-copy build step already set up.</p><ol class="list-decimal pl-5 space-y-2"><li>Download the template from <a href="https://tianjo.cc/goldentrophy/iis.Plugin.Template" class="text-orange-400"><u>iis.Plugin.Template</u></a> (or use its <a href="https://tianjo.cc/goldentrophy/iis.Plugin.Template/releases/latest" class="text-orange-400"><u>latest release</u></a>).</li><li>Open <code class="bg-gray-800 px-1 rounded-sm">Directory.Build.props</code> and set <code class="bg-gray-800 px-1 rounded-sm">&lt;GamePath&gt;</code> if Gorilla Tag is not in your Steam library at the default location.</li><li>Make sure the project references the menu's DLL (<code class="bg-gray-800 px-1 rounded-sm">iis_Stupid_Menu.dll</code>) so the <code class="bg-gray-800 px-1 rounded-sm">iiMenu.API</code> namespace is available. Remove and re-add the reference if your path differs.</li><li>Rename the project and namespace, then replace the example in <code class="bg-gray-800 px-1 rounded-sm">Plugin.cs</code> with an API plugin like the one below.</li><li>Build with <code class="bg-gray-800 px-1 rounded-sm">Ctrl</code> + <code class="bg-gray-800 px-1 rounded-sm">Shift</code> + <code class="bg-gray-800 px-1 rounded-sm">B</code>. The DLL is copied to <code class="bg-gray-800 px-1 rounded-sm">&lt;Gorilla Tag&gt;/iisStupidMenu/Plugins</code> automatically.</li><li>Launch Gorilla Tag, or press <b>Reload Plugins</b> in <b>Settings &rarr; Plugin Settings</b> if the game is already running.</li></ol><div class="border-l-4 border-gray-400 text-gray-300 p-2 my-2 rounded-sm" role="note">The template's example <code class="bg-gray-800 px-1 rounded-sm">Plugin.cs</code> is written in the legacy style (static <code class="bg-gray-800 px-1 rounded-sm">OnEnable</code> and <code class="bg-gray-800 px-1 rounded-sm">Manager</code> calls). New plugins should use the API shown here, which needs menu version 2.0.0.0 or newer. The project settings, references and build step carry over unchanged.</div><p class="pt-2">The smallest working plugin:</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>using iiMenu.API;
+
+namespace MyPlugin
+{
+    [Plugin("Hello Plugin", "Adds a button that says hello.")]
+    public class HelloPlugin : PluginBase
+    {
+        public override void OnEnable()
+        {
+            Menu.AddButton("Main", new PluginButton
+            {
+                Name = "Say Hello",
+                Tooltip = "Shows a notification.",
+                Toggle = false,
+                OnClick = () =&gt; Menu.Notify("Hello from my plugin!")
+            });
+        }
+    }
+}</code></pre>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="lifecycle">Plugin lifecycle</p><p>The menu scans <code class="bg-gray-800 px-1 rounded-sm">iisStupidMenu/Plugins</code> for <code class="bg-gray-800 px-1 rounded-sm">.dll</code> files when it starts and whenever plugins are reloaded. Each plugin is created once, and its <code class="bg-gray-800 px-1 rounded-sm">Menu</code> property is set before anything else runs.</p><ul class="list-disc pl-5 space-y-2"><li><code class="bg-gray-800 px-1 rounded-sm">OnEnable()</code> runs when the plugin is enabled, including at game start. Add your buttons and categories here.</li><li><code class="bg-gray-800 px-1 rounded-sm">Update()</code> runs every frame, before the mods.</li><li><code class="bg-gray-800 px-1 rounded-sm">OnGUI()</code> runs every frame while the menu UI is open (IMGUI). Do not put gameplay logic in it.</li><li><code class="bg-gray-800 px-1 rounded-sm">OnDisable()</code> runs when the plugin is disabled or reloaded. Buttons and categories you added are removed afterwards, so you only clean up your own state.</li></ul><p class="pt-2">Plugins are enabled and disabled one by one in <b>Settings &rarr; Plugin Settings</b>. Disabled plugins are remembered in <code class="bg-gray-800 px-1 rounded-sm">iisStupidMenu/Plugins/DisabledPlugins.txt</code>.</p><p class="pt-2">Exceptions thrown by your callbacks are caught and written to the menu log with your plugin's name, so a bug in one button cannot take down the menu.</p>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="examples">Examples</p><p class="font-medium opacity-40 text-lg pt-2" id="ex-toggle">A toggle that runs every frame</p><p>Toggle buttons (the default) run <code class="bg-gray-800 px-1 rounded-sm">OnTick</code> every frame while they are on.</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>Menu.AddButton("Movement Mods", new PluginButton
+{
+    Name = "Grip Logger",
+    Tooltip = "Logs when you hold both grips.",
+    OnEnabled = () =&gt; Menu.Notify("Grip Logger on"),
+    OnDisabled = () =&gt; Menu.Notify("Grip Logger off"),
+    OnTick = () =&gt;
+    {
+        if (PluginInput.LeftGrab &amp;&amp; PluginInput.RightGrab)
+            Menu.Log("Both grips held");
+    }
+});</code></pre><p class="font-medium opacity-40 text-lg pt-2" id="ex-category">Your own category</p><p><code class="bg-gray-800 px-1 rounded-sm">AddCategory</code> creates the category, an exit button inside it, and a button in the parent category that opens it. It returns the name to pass to <code class="bg-gray-800 px-1 rounded-sm">AddButton</code>.</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>public override void OnEnable()
+{
+    string category = Menu.AddCategory("My Mods", parent: "Main", tooltip: "Mods from my plugin.");
+
+    Menu.AddButton(category, new PluginButton
+    {
+        Name = "Room Info",
+        Toggle = false,
+        OnClick = () =&gt;
+        {
+            if (PluginGame.InRoom)
+                Menu.Notify($"In {PluginGame.RoomName} with {PluginGame.PlayerCount} players");
+            else
+                Menu.Notify("Not in a room");
+        }
+    });
+}</code></pre><p class="font-medium opacity-40 text-lg pt-2" id="ex-settings">Saving settings</p><p>Values are written to <code class="bg-gray-800 px-1 rounded-sm">iisStupidMenu/Plugins/Data/&lt;plugin name&gt;.json</code> every time you call <code class="bg-gray-800 px-1 rounded-sm">Set</code>.</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>Menu.AddButton("Main", new PluginButton
+{
+    Name = "Click Counter",
+    Toggle = false,
+    OnClick = () =&gt;
+    {
+        int clicks = Menu.Settings.Get("clicks", 0) + 1;
+        Menu.Settings.Set("clicks", clicks);
+        Menu.Notify($"Clicked {clicks} times");
+    }
+});</code></pre><p class="font-medium opacity-40 text-lg pt-2" id="ex-others">Working with other buttons</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>// Turn a built-in mod on from your plugin
+Menu.SetEnabled("Platforms", true);
+
+// Read the state of any button
+ButtonInfo info = Menu.GetButton("Platforms");
+if (info != null &amp;&amp; info.Enabled)
+    Menu.Log($"{info.Name} is on, in {info.Category}");
+
+// React to the player changing menu pages
+Menu.CategoryChanged += category =&gt; Menu.Log("Now on " + category);
+
+// Change a button's text later
+PluginButton status = Menu.AddButton("Main", new PluginButton { Name = "Status", Toggle = false });
+status.SetLabel("Status: &lt;color=green&gt;OK&lt;/color&gt;");</code></pre>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="reference">API reference</p><p>Everything below is in the <code class="bg-gray-800 px-1 rounded-sm">iiMenu.API</code> namespace. Plugins should use nothing else from the menu.</p><p class="font-medium opacity-40 text-lg pt-2" id="r-version">PluginApi and PluginAttribute</p><div class="overflow-x-auto my-2"><table class="w-full text-left text-sm"><thead><tr class="bg-gray-800"><th class="px-3 py-2 font-bold whitespace-nowrap">Member</th><th class="px-3 py-2 font-bold whitespace-nowrap">Description</th></tr></thead><tbody><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginApi.Version</code></td><td class="px-3 py-2 align-top">Current API version of the running menu (currently <b>1</b>). Any addition to the API raises it.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">[Plugin(name, description)]</code></td><td class="px-3 py-2 align-top">Marks the entry class. The class must derive from <code class="bg-gray-800 px-1 rounded-sm">PluginBase</code> and have a public parameterless constructor.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">ApiVersion</code></td><td class="px-3 py-2 align-top">Named argument: the minimum <code class="bg-gray-800 px-1 rounded-sm">PluginApi.Version</code> the plugin needs (default 1). If the menu is older, the plugin stays disabled and says so in the plugin list.</td></tr></tbody></table></div><p class="font-medium opacity-40 text-lg pt-2" id="r-base">PluginBase</p><div class="overflow-x-auto my-2"><table class="w-full text-left text-sm"><thead><tr class="bg-gray-800"><th class="px-3 py-2 font-bold whitespace-nowrap">Member</th><th class="px-3 py-2 font-bold whitespace-nowrap">Description</th></tr></thead><tbody><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Menu</code></td><td class="px-3 py-2 align-top">The <code class="bg-gray-800 px-1 rounded-sm">PluginContext</code> for this plugin. Set before <code class="bg-gray-800 px-1 rounded-sm">OnEnable</code>.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">virtual void OnEnable()</code></td><td class="px-3 py-2 align-top">Plugin enabled. Add buttons and categories here.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">virtual void OnDisable()</code></td><td class="px-3 py-2 align-top">Plugin disabled or reloaded.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">virtual void Update()</code></td><td class="px-3 py-2 align-top">Every frame, before the mods.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">virtual void OnGUI()</code></td><td class="px-3 py-2 align-top">Every frame the menu UI is open.</td></tr></tbody></table></div><p class="font-medium opacity-40 text-lg pt-2" id="r-context">PluginContext (the Menu property)</p><div class="overflow-x-auto my-2"><table class="w-full text-left text-sm"><thead><tr class="bg-gray-800"><th class="px-3 py-2 font-bold whitespace-nowrap">Member</th><th class="px-3 py-2 font-bold whitespace-nowrap">Description</th></tr></thead><tbody><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">AddButton(category, button)</code></td><td class="px-3 py-2 align-top">Adds a <code class="bg-gray-800 px-1 rounded-sm">PluginButton</code> to an existing category and returns it. Throws if the category does not exist or the button has no <code class="bg-gray-800 px-1 rounded-sm">Name</code>.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">AddCategory(name, parent = "Main", tooltip = null)</code></td><td class="px-3 py-2 align-top">Creates a category with an exit button and an opener button in <code class="bg-gray-800 px-1 rounded-sm">parent</code>. Returns the name. Throws if the name is taken.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">CurrentCategory</code></td><td class="px-3 py-2 align-top">Get or set the category the menu is showing.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">CategoryChanged</code></td><td class="px-3 py-2 align-top">Event raised with the new category name whenever the page changes. Unsubscribed for you on disable.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">GetCategories()</code></td><td class="px-3 py-2 align-top">Names of every category.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">GetButtons(category)</code></td><td class="px-3 py-2 align-top">Array of <code class="bg-gray-800 px-1 rounded-sm">ButtonInfo</code> for a category (empty if it does not exist).</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">GetButton(name)</code></td><td class="px-3 py-2 align-top">A <code class="bg-gray-800 px-1 rounded-sm">ButtonInfo</code> for any button by name, or <code class="bg-gray-800 px-1 rounded-sm">null</code>.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">IsEnabled(name)</code></td><td class="px-3 py-2 align-top">Whether a button is currently on.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">SetEnabled(name, enabled)</code></td><td class="px-3 py-2 align-top">Turns a toggle on or off with its normal logic. Returns false if not found or not a toggle.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Notify(message)</code></td><td class="px-3 py-2 align-top">Shows a notification.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Notify(color, tag, message)</code></td><td class="px-3 py-2 align-top">Shows a notification with a coloured tag, like the menu's own.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Log(object)</code>, <code class="bg-gray-800 px-1 rounded-sm">LogError(object)</code></td><td class="px-3 py-2 align-top">Writes to the menu log, prefixed with your plugin name.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Settings</code></td><td class="px-3 py-2 align-top">Your <code class="bg-gray-800 px-1 rounded-sm">PluginSettings</code>.</td></tr></tbody></table></div><p class="font-medium opacity-40 text-lg pt-2" id="r-button">PluginButton</p><p>Plain fields, meant for an object initializer.</p><div class="overflow-x-auto my-2"><table class="w-full text-left text-sm"><thead><tr class="bg-gray-800"><th class="px-3 py-2 font-bold whitespace-nowrap">Field</th><th class="px-3 py-2 font-bold whitespace-nowrap">Description</th></tr></thead><tbody><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Name</code></td><td class="px-3 py-2 align-top">Required. The button's unique name. If it clashes with another button, the menu renames yours to "Name (2)" and so on.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Label</code></td><td class="px-3 py-2 align-top">Text shown on the button. Defaults to <code class="bg-gray-800 px-1 rounded-sm">Name</code>. Rich text such as <code class="bg-gray-800 px-1 rounded-sm">&lt;color=green&gt;</code> works.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Tooltip</code></td><td class="px-3 py-2 align-top">Description shown when hovering the button.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Toggle</code></td><td class="px-3 py-2 align-top">true (default): an on/off toggle. false: a one-shot button.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">OnTick</code></td><td class="px-3 py-2 align-top">Toggles: runs every frame while on.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">OnClick</code></td><td class="px-3 py-2 align-top">Non-toggles: runs once per press.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">OnEnabled</code> / <code class="bg-gray-800 px-1 rounded-sm">OnDisabled</code></td><td class="px-3 py-2 align-top">Toggles: run once when switched on or off.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Enabled</code></td><td class="px-3 py-2 align-top">Whether the toggle is on. Can be set once the button has been added.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">SetLabel(text)</code></td><td class="px-3 py-2 align-top">Changes the displayed text after the button was added.</td></tr></tbody></table></div><p class="font-medium opacity-40 text-lg pt-2" id="r-settings">PluginSettings</p><div class="overflow-x-auto my-2"><table class="w-full text-left text-sm"><thead><tr class="bg-gray-800"><th class="px-3 py-2 font-bold whitespace-nowrap">Member</th><th class="px-3 py-2 font-bold whitespace-nowrap">Description</th></tr></thead><tbody><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Has(key)</code></td><td class="px-3 py-2 align-top">Whether a value is stored.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Get&lt;T&gt;(key, fallback = default)</code></td><td class="px-3 py-2 align-top">The stored value, or <code class="bg-gray-800 px-1 rounded-sm">fallback</code> if missing or the wrong type.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Set&lt;T&gt;(key, value)</code></td><td class="px-3 py-2 align-top">Stores a value and saves immediately. Values must be JSON-serializable (numbers, strings, bools, simple arrays).</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">Remove(key)</code></td><td class="px-3 py-2 align-top">Deletes a value.</td></tr></tbody></table></div><p class="font-medium opacity-40 text-lg pt-2" id="r-input">PluginInput and PluginGame</p><div class="overflow-x-auto my-2"><table class="w-full text-left text-sm"><thead><tr class="bg-gray-800"><th class="px-3 py-2 font-bold whitespace-nowrap">Member</th><th class="px-3 py-2 font-bold whitespace-nowrap">Description</th></tr></thead><tbody><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginInput.LeftTrigger</code>, <code class="bg-gray-800 px-1 rounded-sm">RightTrigger</code></td><td class="px-3 py-2 align-top">Trigger value from 0 to 1.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginInput.LeftGrab</code>, <code class="bg-gray-800 px-1 rounded-sm">RightGrab</code></td><td class="px-3 py-2 align-top">Whether the grip is held.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginGame.InRoom</code></td><td class="px-3 py-2 align-top">Whether the player is in a room.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginGame.RoomName</code></td><td class="px-3 py-2 align-top">Current room code, or <code class="bg-gray-800 px-1 rounded-sm">null</code>.</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginGame.PlayerCount</code></td><td class="px-3 py-2 align-top">Players in the room (0 outside a room).</td></tr><tr class="border-b border-gray-500"><td class="px-3 py-2 align-top whitespace-nowrap"><code class="bg-gray-800 px-1 rounded-sm">PluginGame.IsMasterClient</code></td><td class="px-3 py-2 align-top">Whether the player is the room's master client.</td></tr></tbody></table></div><p class="font-medium opacity-40 text-lg pt-2" id="r-info">ButtonInfo</p><p>A read-only snapshot of a button, with <code class="bg-gray-800 px-1 rounded-sm">Name</code>, <code class="bg-gray-800 px-1 rounded-sm">Label</code>, <code class="bg-gray-800 px-1 rounded-sm">Tooltip</code>, <code class="bg-gray-800 px-1 rounded-sm">Category</code>, <code class="bg-gray-800 px-1 rounded-sm">Toggle</code> and <code class="bg-gray-800 px-1 rounded-sm">Enabled</code>. Call <code class="bg-gray-800 px-1 rounded-sm">GetButton</code> again for fresh values.</p><p class="font-medium opacity-40 text-lg pt-2" id="r-rules">Compatibility rules</p><ul class="list-disc pl-5 space-y-2"><li>API changes are additive only: new members, new optional parameters, new types. Nothing is renamed, removed or changed. Old members are marked <code class="bg-gray-800 px-1 rounded-sm">[Obsolete]</code> instead.</li><li>New hooks on <code class="bg-gray-800 px-1 rounded-sm">PluginBase</code> are added as virtual no-op methods, so existing plugins keep compiling and running.</li><li>Set <code class="bg-gray-800 px-1 rounded-sm">ApiVersion</code> on your plugin to the version you built against if you use something newer than version 1.</li></ul>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="categories">Categories</p><p>Pass any existing category name to <code class="bg-gray-800 px-1 rounded-sm">AddButton</code>, or create your own with <code class="bg-gray-800 px-1 rounded-sm">AddCategory</code>. Common ones:</p><div class="flex flex-wrap gap-1 py-2"><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Main</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Room Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Important Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Safety Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Movement Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Rig Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Visual Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Fun Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Overpowered Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Sound Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Projectile Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Identity &amp; Cosmetic Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Holdable Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Microphone Mods</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Menu Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Room Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Movement Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Rig Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Visual Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Fun Settings</span><span class="bg-gray-800 px-2 py-1 rounded-sm text-sm">Plugin Settings</span></div><p>Use <code class="bg-gray-800 px-1 rounded-sm">Menu.GetCategories()</code> at runtime to list every category in the running menu. Names are exact and case-sensitive. The full set is defined in <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/src/branch/master/Modules/Manager.cs" class="text-orange-400"><u>Modules/Manager.cs</u></a>.</p>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="legacy">Legacy plugins</p><p>Plugins written before the stable API (and the current template) are plain static classes. The menu finds these members by name on any public type in the assembly:</p><ul class="list-disc pl-5 space-y-2"><li><code class="bg-gray-800 px-1 rounded-sm">public static string Name</code> and <code class="bg-gray-800 px-1 rounded-sm">public static string Description</code> (both required, they are how the menu recognises the plugin)</li><li><code class="bg-gray-800 px-1 rounded-sm">public static void OnEnable()</code>, <code class="bg-gray-800 px-1 rounded-sm">OnDisable()</code>, <code class="bg-gray-800 px-1 rounded-sm">Update()</code> and <code class="bg-gray-800 px-1 rounded-sm">OnGUI()</code> (all optional)</li></ul><p class="pt-2">Inside them you call the menu's internals directly, for example <code class="bg-gray-800 px-1 rounded-sm">Manager.AddModule</code>, <code class="bg-gray-800 px-1 rounded-sm">Manager.AddCategory</code> and <code class="bg-gray-800 px-1 rounded-sm">Manager.CurrentCategoryName</code>. You must remove everything yourself in <code class="bg-gray-800 px-1 rounded-sm">OnDisable</code>.</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>public class Plugin
+{
+    public static string Name = "Example Plugin";
+    public static string Description = "An example plugin used for testing.";
+
+    public static void OnEnable()
+    {
+        Manager.AddModule("Main", new Module { name = "Hello", isTogglable = false,
+            method = () =&gt; Logs.Log("Hello"), toolTip = "Says hello." });
+    }
+
+    public static void OnDisable() =&gt; Manager.RemoveModule("Main", "Hello");
+}</code></pre><div class="border-l-4 border-gray-400 text-gray-300 p-2 my-2 rounded-sm" role="note">Internals are not covered by the compatibility rules and can change in any release. Use the API for anything you want to keep working.</div>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="publishing">Publishing</p><p>Players can install plugins by hand (drop the DLL in <code class="bg-gray-800 px-1 rounded-sm">iisStupidMenu/Plugins</code>) or from <b>Settings &rarr; Plugin Settings &rarr; Get More Plugins</b>, which lists the public plugin library.</p><p class="pt-2">A library entry is one line in <code class="bg-gray-800 px-1 rounded-sm">Resources/Server/Plugins/PluginLibrary.txt</code> in the <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu" class="text-orange-400"><u>menu repository</u></a>:</p><pre class="bg-gray-800 p-2 rounded-sm overflow-x-auto text-sm my-2"><code>Name;Description;https://example.com/MyPlugin.dll;SHA256HASH</code></pre><ul class="list-disc pl-5 space-y-2"><li>The URL must be <b>HTTPS</b> and end in a <code class="bg-gray-800 px-1 rounded-sm">.dll</code> file name.</li><li>The SHA-256 of the file is required. The menu refuses to install a plugin without one, or whose download does not match.</li><li>Downloads are capped at 25 MB.</li><li>Get the hash on Windows with <code class="bg-gray-800 px-1 rounded-sm">Get-FileHash MyPlugin.dll -Algorithm SHA256</code>. It changes with every rebuild, so update the entry when you release a new version.</li></ul><p class="pt-2">To get a plugin listed, open a pull request on the menu repository or ask in the <a href="/discord" class="text-orange-400"><u>Discord</u></a>.</p>
+<hr class="opacity-0 pt-3">
+<p class="text-2xl font-bold text-white" id="trouble">Troubleshooting</p><ul class="list-disc pl-5 space-y-2"><li><b>The plugin is not in the list.</b> Check the DLL is directly inside <code class="bg-gray-800 px-1 rounded-sm">iisStupidMenu/Plugins</code> (not a subfolder) and press <b>Reload Plugins</b>. Errors while loading are written to the menu log.</li><li><b>It says "Needs a newer menu".</b> The plugin's <code class="bg-gray-800 px-1 rounded-sm">ApiVersion</code> is higher than the menu's <code class="bg-gray-800 px-1 rounded-sm">PluginApi.Version</code>. Update the menu.</li><li><b>My buttons did not appear.</b> <code class="bg-gray-800 px-1 rounded-sm">AddButton</code> throws if the category does not exist. Look for the exception in the log, and check the category name against <a href="#categories" class="text-orange-400"><u>the list</u></a>.</li><li><b>A button has "(2)" in its name.</b> Another button already used that name. Pick a more specific <code class="bg-gray-800 px-1 rounded-sm">Name</code>, and set <code class="bg-gray-800 px-1 rounded-sm">Label</code> for what players should see.</li><li><b>The build cannot find the game files.</b> Set <code class="bg-gray-800 px-1 rounded-sm">&lt;GamePath&gt;</code> in <code class="bg-gray-800 px-1 rounded-sm">Directory.Build.props</code> to your Gorilla Tag folder.</li><li><b>Something else.</b> Ask in the <a href="/discord" class="text-orange-400"><u>Discord</u></a> or read the <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/src/branch/master/API/PluginAPI.cs" class="text-orange-400"><u>API source</u></a>, which is short and commented.</li></ul>
+                </div>
+
+                <p class="text-white opacity-50 py-2 text-sm">
+                  Copyright &copy; 2026 Goldentrophy Software. Free software under the GNU General Public License, version 3 or later.
+                </p>
+            </div>
+        </div>
+    </div>
+
+<script>
+  document.getElementById('return-link').addEventListener('click', function (e) {
+    if (history.length > 1) {
+      e.preventDefault();
+      history.back();
+      setTimeout(function () { location.href = '/'; }, 400);
+    }
+  });
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/particles.js/2.0.0/particles.min.js"></script>
+<script>
+  particlesJS('particles-js', {
+    particles: {
+      number: { value: 80, density: { enable: true, value_area: 800 } },
+      color: { value: '#fb923c' },
+      shape: { type: 'circle' },
+      opacity: { value: 1, random: false },
+      size: { value: 3, random: true },
+      line_linked: {
+        enable: true,
+        distance: 150,
+        color: '#fb923c',
+        opacity: 1,
+        width: 1
+      },
+      move: {
+        enable: true,
+        speed: 2,
+        direction: 'none',
+        random: false,
+        straight: false,
+        out_mode: 'out',
+        bounce: false
+      }
+    },
+    interactivity: {
+      detect_on: 'window',
+      events: {
+        onhover: { enable: false, mode: 'grab' },
+        onclick: { enable: false, mode: 'push' },
+        resize: false
+      },
+      modes: {
+        grab: { distance: 140, line_linked: { opacity: 0.6 } },
+        push: { particles_nb: 3 }
+      }
+    },
+    retina_detect: true
+  });
+</script>
+</body>
+</html>
