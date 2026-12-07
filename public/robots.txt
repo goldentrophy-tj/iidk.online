@@ -1,4 +1,15 @@
 User-agent: *
-Allow: /
+Allow: /$
+Allow: /docs/
+Allow: /policy/
+Allow: /malicious
+Allow: /*.css$
+Allow: /*.js$
+Allow: /*.png$
+Allow: /*.jpg$
+Allow: /*.ico$
+Allow: /*.woff2$
+Allow: /*.ttf$
+Disallow: /
 
 Sitemap: https://iidk.online/sitemap.xml
