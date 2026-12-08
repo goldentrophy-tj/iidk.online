@@ -34,7 +34,8 @@ const UPDATE_EVENTS = new Set(['prompted', 'started', 'completed', 'failed']);
 const FEATURES = new Set(['poll_shown', 'poll_answered', 'tutorial_watched', 'new_install', 'menu_networking',
     'friends_opened', 'friends_has_friend', 'friends_interacted', 'achievements_opened',
     'legacy_opened', 'legacy_used', 'detected_opened', 'detected_used',
-    'settings_opened', 'settings_gear_used', 'prev_qubit', 'prev_poison', 'prev_seralyth', 'migrated_prefs']);
+    'settings_opened', 'settings_gear_used', 'prev_qubit', 'prev_poison', 'prev_seralyth', 'migrated_prefs',
+    'mirror_used']);
 // The current theme arrives as theme:<name>, in a restricted alphabet, one per report
 const THEME_FEATURE = /^theme:[A-Za-z0-9 .'&+_-]{1,32}$/;
 const PERF_BUCKETS = ['lt30', 'mid', 'gt60'];

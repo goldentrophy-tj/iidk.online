@@ -159,7 +159,8 @@
       share('Used Qubit before', f.prev_qubit || 0),
       share('Used Poison before', f.prev_poison || 0),
       share('Used Seralyth before', f.prev_seralyth || 0),
-      share('Migrated preferences from another menu', f.migrated_prefs || 0)
+      share('Migrated preferences from another menu', f.migrated_prefs || 0),
+      share('Had to switch to the mirror (iidk.space)', f.mirror_used || 0)
     ];
 
     // Most popular themes: share of installs on each theme

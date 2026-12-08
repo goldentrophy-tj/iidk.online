@@ -1114,6 +1114,17 @@ function realClientIp(request) {
     return peer || 'unknown';
 }
 
+// The mirror a client actually reached. Cloudflare and the tunnel pass the original Host through, so a request that
+// came in on the iidk.space mirror can be answered with iidk.space links, and telemetry from it means that install
+// fell back to the mirror.
+function requestHost(request) {
+    return String(request.headers.host || '').toLowerCase().split(':')[0];
+}
+
+function reachedViaMirror(request) {
+    return requestHost(request).endsWith('iidk.space');
+}
+
 // ---- Installer proxy: fetched live from the menu repo, cached on disk ----
 const installerBase = 'https://tianjo.cc/goldentrophy/iis.Stupid.Menu/raw/branch/master/Resources/Installer/';
 const installers = {
@@ -1258,6 +1269,9 @@ const server = http.createServer(async (request, response) => {
             if (!report) {
                 response.writeHead(400).end(); return;
             }
+            // A report that arrives through the iidk.space mirror means this install had to fall back to it
+            if (handler === telemetry && reachedViaMirror(request) && !report.features.includes('mirror_used'))
+                report.features.push('mirror_used');
             // One address cannot report as a crowd of installs, and one install cannot report more often than the menu does
             if (!installGate.admit(clientIp, report.install, handler === telemetry ? 'telemetry' : 'crash')) {
                 response.writeHead(429, { 'Retry-After': '3600' }).end(); return;
@@ -1284,7 +1298,9 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(record ? JSON.stringify(record) : "{}");
         } else if (request.method === 'GET' && request.url === '/serverdata') {
             await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
-            response.writeHead(200, { 'Content-Type': 'application/json' }).end(serverData);
+            // Served through the iidk.space mirror, so point the client at iidk.space instead of iidk.online
+            const body = reachedViaMirror(request) ? serverData.replace(/iidk\.online/g, 'iidk.space') : serverData;
+            response.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
         } else if (request.method === 'GET' && request.url === '/banappeals') {
             response.writeHead(302, { 'Location': 'https://discord.gg/8j2JhSHsJD' }).end();
         } else if (request.method === 'GET' && request.url === '/bannedurls') {
@@ -1524,7 +1540,7 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === '/translate') { // Moved
             response.writeHead(501, { 'Content-Type': 'application/json' }).end(JSON.stringify({ "translation": "This endpoint has been disabled. Switch to the official Google Translate API or wait for an application update." }));
-        } else if (request.method === 'GET' && request.url === "/getfriends") {
+        } else if (request.method === 'GET' && request.url.split('?')[0] === "/getfriends") {
             try {
                 if (friendFetchTimes[ipHash] && Date.now() - friendFetchTimes[ipHash] < 29000) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
@@ -1533,7 +1549,11 @@ const server = http.createServer(async (request, response) => {
                 }
                 friendFetchTimes[ipHash] = Date.now();
 
-                const data = await readRequestBody(request);
+                // The admin override may be passed in the query string. The request body is never read:
+                // a GET body can be stripped by the CDN, and waiting for it would hang the socket until
+                // the read timeout resets the connection, which the CDN reports as a 502.
+                let data = {};
+                try { data = Object.fromEntries(new URL(request.url, 'http://localhost').searchParams); } catch {}
                 let target = ipHash;
 
                 if (data.key !== undefined && data.key === secretKey && data.uid) {
