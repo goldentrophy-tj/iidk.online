@@ -36,7 +36,30 @@
     opacity: 0.3;
 }
 html { scroll-behavior: smooth; }
+.cat-card { cursor: pointer; transition: background-color .15s ease; }
+.cat-card:hover { background-color: rgb(55 65 81); }
+.cat-card:focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
+.cat-card .chevron { transition: transform .2s ease; }
+.cat-card[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.mod-chip { background-color: rgb(55 65 81); }
 </style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Features - ii's Stupid Menu",
+  "url": "https://iidk.online/features",
+  "description": "All mod categories and menu tools in ii's Stupid Menu, the free open-source Gorilla Tag mod menu with over 2000 mods.",
+  "isPartOf": { "@type": "WebSite", "name": "ii's Stupid Menu", "url": "https://iidk.online/" },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://iidk.online/" },
+      { "@type": "ListItem", "position": 2, "name": "Features", "item": "https://iidk.online/features" }
+    ]
+  }
+}
+</script>
 </head>
 <body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
     <div id="particles-js"></div>
@@ -53,7 +76,7 @@ html { scroll-behavior: smooth; }
                 <div class="pt-2"></div>
 
                 <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-center justify-center gap-1 text-white">
-                <p class="text-2xl font-bold text-orange-400">Features</p>
+                <h1 class="text-2xl font-bold text-orange-400">Features</h1>
                 <p class="opacity-50">Over 2000 mods, grouped into categories, plus the tools that run the menu itself</p>
                 </div>
 
@@ -71,96 +94,112 @@ html { scroll-behavior: smooth; }
 
                 <div class="pt-6"></div>
 
-                <p class="text-2xl font-bold text-white">Mods</p>
-                <p class="text-white opacity-70 pt-1">Every mod lives in one of these categories. The mods you use most can be pinned to <b class="text-orange-400">Favorite Mods</b> and opened with a quick keybind.</p>
+                <h2 class="text-2xl font-bold text-white">Mods</h2>
+                <p class="text-white opacity-70 pt-1">Every mod lives in one of these categories. The mods you use most can be pinned to <b class="text-orange-400">Favorite Mods</b> and opened with a quick keybind. <span class="opacity-70">Click a category to see its mods.</span></p>
 
-                <div class="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2" id="mod-grid">
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-shield-halved"></i> Safety Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="safety" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-shield-halved"></i> Safety Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Protections and guardrails: anti-crash, crash and ban safety, and mods that keep you and the room stable.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-person-running"></i> Movement Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="movement" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-person-running"></i> Movement Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Flight, speed, jumping, teleporting, climbing and every way to move around a map.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-user-astronaut"></i> Rig Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="rig" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-user-astronaut"></i> Rig Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Player rig manipulation: size, position, rotation, and body and hand behaviour.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-gamepad"></i> Gamemode Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="gamemode" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-gamepad"></i> Gamemode Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Infection, Casual and Hunt tools: tag control, roles, and per-gamemode tweaks.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-eye"></i> Visual Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="visual" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-eye"></i> Visual Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">ESP, tracers, chams, player outlines and cosmetic viewing, plus other on-screen visuals.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-face-laugh-squint"></i> Fun Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="fun" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-face-laugh-squint"></i> Fun Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Goofy toys and effects for messing around with friends.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-hand"></i> Holdable Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="holdable" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-hand"></i> Holdable Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Spawn, grab and manipulate holdable items and props.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-palette"></i> Identity &amp; Cosmetic Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="identity" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-palette"></i> Identity &amp; Cosmetic Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Nickname, name colours, colours, cosmetics and other ways to look how you want.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-volume-high"></i> Sound Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="sound" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-volume-high"></i> Sound Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Soundboard, custom sounds, voice effects and audio control.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-bullseye"></i> Projectile Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="projectile" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-bullseye"></i> Projectile Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Spawn, aim and modify snowballs and other projectiles.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-house"></i> Room Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="room" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-house"></i> Room Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Room control and moderation: join, leave, and manage who is in the room.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-calendar-days"></i> Seasonal &amp; Regional Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="seasonal" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-calendar-days"></i> Seasonal &amp; Regional Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Content tied to seasonal events and specific regions.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-bolt"></i> Overpowered Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="overpowered" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-bolt"></i> Overpowered Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">High-impact tools for when you want to go all out.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-flask"></i> Experimental Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="experimental" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-flask"></i> Experimental Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">Newer and beta features that are still being tested.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-star"></i> Important &amp; Favorite Mods</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="important" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-star"></i> Important &amp; Favorite Mods</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">The essentials, plus your own pinned favourites you can open with left grip.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
-                  <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-white">
-                    <p class="font-bold text-orange-400"><i class="fa-solid fa-user-group"></i> Friends</p>
+                  <div class="cat-card bg-gray-800 p-3 rounded-sm drop-shadow text-white" data-cat="friends" role="button" tabindex="0" aria-expanded="false">
+                    <p class="font-bold text-orange-400 flex items-center justify-between gap-2"><span><i class="fa-solid fa-user-group"></i> Friends</span><span class="flex items-center gap-2 text-xs font-normal opacity-60"><span class="mod-count"></span><i class="fa-solid fa-chevron-down chevron"></i></span></p>
                     <p class="opacity-70 text-sm pt-1">A built-in friend system so you can find and join the people you play with.</p>
+                    <div class="mod-list hidden pt-2 flex flex-wrap gap-1 text-xs"></div>
                   </div>
 
                 </div>
 
                 <div class="pt-8"></div>
 
-                <p class="text-2xl font-bold text-white">The menu itself</p>
+                <h2 class="text-2xl font-bold text-white">The menu itself</h2>
                 <p class="text-white opacity-70 pt-1">Beyond the mods, the menu is fully configurable and extensible.</p>
 
                 <div class="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -270,6 +309,48 @@ html { scroll-behavior: smooth; }
     document.querySelectorAll('a[href^="https://iidk.online"], a[href^="http://iidk.online"]').forEach(function (a) {
       a.href = a.href.replace(/iidk\.online/g, 'iidk.space');
     });
+  })();
+</script>
+<script>
+  (function () {
+    var cards = document.querySelectorAll('.cat-card');
+    function render(mods) {
+      cards.forEach(function (card) {
+        var key = card.dataset.cat;
+        var list = card.querySelector('.mod-list');
+        var count = card.querySelector('.mod-count');
+        var items = (mods && mods[key]) || [];
+        if (key === 'friends' && items.length === 0) {
+          var note = document.createElement('p');
+          note.className = 'opacity-60 text-xs';
+          note.textContent = 'A built-in friend system. Open Friends in the menu to add, see and join your friends.';
+          list.appendChild(note);
+          return;
+        }
+        count.textContent = items.length ? items.length + ' mods' : '';
+        items.forEach(function (m) {
+          var chip = document.createElement('span');
+          chip.className = 'mod-chip rounded-sm px-1.5 py-0.5';
+          chip.textContent = m;
+          list.appendChild(chip);
+        });
+      });
+    }
+    cards.forEach(function (card) {
+      function toggle() {
+        var open = card.getAttribute('aria-expanded') === 'true';
+        card.setAttribute('aria-expanded', String(!open));
+        card.querySelector('.mod-list').classList.toggle('hidden', open);
+      }
+      card.addEventListener('click', toggle);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+      });
+    });
+    fetch('mods.json', { cache: 'force-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(render)
+      .catch(function () { render(null); });
   })();
 </script>
 </body>
