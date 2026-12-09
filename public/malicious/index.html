@@ -48,6 +48,17 @@ svg .arrow { stroke: #9ca3af; stroke-width: 2; fill: none; marker-end: url(#tip)
 svg .tipfill { fill: #9ca3af; }
 html { scroll-behavior: smooth; }
 </style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "Is ii's Stupid Menu malicious?",
+  "url": "https://iidk.online/malicious",
+  "description": "Evidence you can check yourself that ii's Stupid Menu is not malware: every server it contacts, what the backend stores, how external code is verified, and how to audit it.",
+  "inLanguage": "en",
+  "isPartOf": { "@type": "WebSite", "name": "ii's Stupid Menu", "url": "https://iidk.online/" }
+}
+</script>
 </head>
 <body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
     <div id="particles-js"></div>
@@ -67,7 +78,7 @@ html { scroll-behavior: smooth; }
                 <div class="pt-2"></div>
 
                 <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-center justify-center gap-1 text-white">
-                <p class="text-2xl font-bold text-orange-400">Is ii's Stupid Menu malicious?</p>
+                <h1 class="text-2xl font-bold text-orange-400">Is ii's Stupid Menu malicious?</h1>
                 <p class="opacity-50">Evidence you can check yourself</p>
                       </div>
 
@@ -103,7 +114,7 @@ html { scroll-behavior: smooth; }
 </div>
 
 <hr class="opacity-0 pt-3">
-<p id="scope" class="text-2xl font-bold text-white">1. What "malicious" would have to mean</p>
+<h2 id="scope" class="text-2xl font-bold text-white">1. What "malicious" would have to mean</h2>
 <p>A mod menu changes how a game behaves. That is its whole purpose, and some modules affect other players in a room. This page is not about that. It is about the question people actually worry about: does the software harm you or your computer, outside of the game rules, in ways you did not agree to? In practice that comes down to six concrete behaviors, and for each one there is a way to look for it.</p>
 <div class="overflow-x-auto my-3"><table class="w-full text-left text-sm">
 <tr class="bg-gray-700"><th class="p-2 align-top">Behavior of malware</th><th class="p-2 align-top">Where to look</th><th class="p-2 align-top">What you will find</th></tr>
@@ -116,7 +127,7 @@ html { scroll-behavior: smooth; }
 </table></div>
 
 <hr class="opacity-0 pt-3">
-<p id="network" class="text-2xl font-bold text-white">2. Every server the menu talks to</p>
+<h2 id="network" class="text-2xl font-bold text-white">2. Every server the menu talks to</h2>
 <p>The list below was produced by searching the whole menu source for web addresses, so it is complete for code that ships in the menu. The game itself (Photon, PlayFab and the like) talks to its own servers as it always does and is not shown.</p>
 
 <figure class="my-4">
@@ -180,7 +191,7 @@ html { scroll-behavior: smooth; }
 <p>Most of the results are license headers pointing to gnu.org and code credits pointing to the source repository.</p>
 
 <hr class="opacity-0 pt-3">
-<p id="data" class="text-2xl font-bold text-white">3. What the backend stores</p>
+<h2 id="data" class="text-2xl font-bold text-white">3. What the backend stores</h2>
 <p>This is a summary of the <a class="text-orange-400 hover:underline" href="/policy/">privacy policy</a>. The policy is the full text. Each row also matches what the server code in the backend repository will accept.</p>
 <div class="overflow-x-auto my-3"><table class="w-full text-left text-sm">
 <tr class="bg-gray-700"><th class="p-2 align-top">Item</th><th class="p-2 align-top">Stored</th><th class="p-2 align-top">Not stored</th></tr>
@@ -193,7 +204,7 @@ html { scroll-behavior: smooth; }
 </table></div>
 
 <hr class="opacity-0 pt-3">
-<p id="telemetry" class="text-2xl font-bold text-white">4. How usage reports work, step by step</p>
+<h2 id="telemetry" class="text-2xl font-bold text-white">4. How usage reports work, step by step</h2>
 <p>Usage reporting is the most frequent automatic network call, so it gets the most scrutiny. A report travels through the stages below. The checks on the server run before anything is written to the database.</p>
 
 <figure class="my-4">
@@ -247,7 +258,7 @@ html { scroll-behavior: smooth; }
 </figure>
 
 <hr class="opacity-0 pt-3">
-<p id="consoleu" class="text-2xl font-bold text-white">5. ConsoleU: the one piece of external code</p>
+<h2 id="consoleu" class="text-2xl font-bold text-white">5. ConsoleU: the one piece of external code</h2>
 <p>This is the part that deserves the most honesty. When the menu starts, it loads ConsoleU (Console), an external service at gtconsole.space that is operated by Goldentrophy Software, the same publisher as the menu. ConsoleU is used for announcements, moderation, and switching mods on or off. It is a runtime that executes inside the game process, which means it is code that runs on your computer and is not part of the menu's own code. If you are looking for the place where a bad actor could do the most damage, this is it, so here is exactly what stands in the way.</p>
 
 <figure class="my-4">
@@ -309,7 +320,7 @@ html { scroll-behavior: smooth; }
 </div>
 
 <hr class="opacity-0 pt-3">
-<p id="server" class="text-2xl font-bold text-white">6. How the backend protects itself</p>
+<h2 id="server" class="text-2xl font-bold text-white">6. How the backend protects itself</h2>
 <p>A backend that holds friend lists and usage numbers has to be hard to abuse, because abuse of it would hurt the people it serves. These are properties of the code in the backend repository, each one checkable by reading the file named.</p>
 <ul class="list-disc pl-5 space-y-2">
 <li><b class="text-white">Read-only static pages.</b> The page server only serves files under <code class="bg-gray-800 px-1 rounded-sm text-orange-200">public/</code>, only from a short list of file types, rejects <code class="bg-gray-800 px-1 rounded-sm text-orange-200">..</code> segments, hidden files, backslashes and null bytes, and follows symbolic links only to resolve them back inside that folder. SVG files are excluded because they can carry scripts. (<code class="bg-gray-800 px-1 rounded-sm text-orange-200">frontend.js</code>)</li>
@@ -324,7 +335,7 @@ html { scroll-behavior: smooth; }
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="antivirus" class="text-2xl font-bold text-white">7. Why an antivirus might flag it</p>
+<h2 id="antivirus" class="text-2xl font-bold text-white">7. Why an antivirus might flag it</h2>
 <p>If a scanner or SmartScreen warns about the menu, that is worth understanding rather than dismissing and rather than panicking over. Mod menus trip the same detection rules that real malware does, because the techniques are the same even when the intent is not. These are the specific behaviors that cause it, and what each one is in this project.</p>
 <div class="overflow-x-auto my-3"><table class="w-full text-left text-sm">
 <tr class="bg-gray-700"><th class="p-2 align-top">Behavior scanners look for</th><th class="p-2 align-top">What it is here</th></tr>
@@ -348,7 +359,7 @@ html { scroll-behavior: smooth; }
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="verify" class="text-2xl font-bold text-white">8. Verify it yourself</p>
+<h2 id="verify" class="text-2xl font-bold text-white">8. Verify it yourself</h2>
 <p>Three independent routes lead to the same question. You do not need to do all of them. Any one that you carry out is stronger evidence than this page.</p>
 
 <figure class="my-4">
@@ -426,7 +437,7 @@ grep -n "ReleasePublicKey\|Verify\|Sha256" Backend/ConsoleULoader.cs</code></pre
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="limits" class="text-2xl font-bold text-white">9. What this page cannot prove</p>
+<h2 id="limits" class="text-2xl font-bold text-white">9. What this page cannot prove</h2>
 <div class="bg-gray-700 p-3 rounded-sm border-l-4 border-red-400 my-3">
 Honest limits, so you can decide how much weight to give the rest.
 </div>
@@ -440,7 +451,7 @@ Honest limits, so you can decide how much weight to give the rest.
 </ul>
 
 <hr class="opacity-0 pt-3">
-<p id="contact" class="text-2xl font-bold text-white">10. Report a problem</p>
+<h2 id="contact" class="text-2xl font-bold text-white">10. Report a problem</h2>
 <p>If you find something in the menu or the backend that contradicts this page, that is a bug in either the page or the software, and it should be fixed. Email <code class="bg-gray-800 px-1 rounded-sm text-orange-200">admin@goldentrophy.software</code>.</p>
 
 

@@ -7,13 +7,20 @@
     <meta name="description" content="ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <meta name="theme-color" content="#ff8000">
+    <meta name="author" content="Goldentrophy Software">
     <link rel="canonical" href="https://iidk.online/">
+    <link rel="preconnect" href="https://cdn.tailwindcss.com">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://tianjo.cc">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ii's Stupid Menu">
     <meta property="og:title" content="ii's Stupid Menu² - Free open-source Gorilla Tag mod menu">
     <meta property="og:description" content="ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.">
     <meta property="og:url" content="https://iidk.online/">
     <meta property="og:image" content="https://iidk.online/logo.png">
+    <meta property="og:image:type" content="image/png">
     <meta property="og:locale" content="en_US">
     <meta property="og:image:width" content="398">
     <meta property="og:image:height" content="385">
@@ -22,6 +29,7 @@
     <meta name="twitter:title" content="ii's Stupid Menu² - Free open-source Gorilla Tag mod menu">
     <meta name="twitter:description" content="ii's Stupid Menu² is a free, open-source Gorilla Tag mod menu with over 2000 mods. Install it with one command on Windows, Linux or PowerShell.">
     <meta name="twitter:image" content="https://iidk.online/logo.png">
+    <meta name="twitter:image:alt" content="ii's Stupid Menu logo">
     <link rel="icon" type="image/png" href="/icon.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -37,6 +45,49 @@
     opacity: 0.3;
 }
 </style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://iidk.online/#website",
+      "url": "https://iidk.online/",
+      "name": "ii's Stupid Menu",
+      "description": "Free, open-source Gorilla Tag mod menu with over 2000 mods.",
+      "inLanguage": "en",
+      "publisher": { "@id": "https://iidk.online/#org" }
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://iidk.online/#org",
+      "name": "Goldentrophy Software",
+      "url": "https://iidk.online/",
+      "logo": "https://iidk.online/logo.png",
+      "sameAs": [
+        "https://tianjo.cc/goldentrophy/iis.Stupid.Menu",
+        "https://discord.gg/iidk2",
+        "https://www.youtube.com/@iiDk_"
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://iidk.online/#app",
+      "name": "ii's Stupid Menu",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Windows, Linux",
+      "description": "ii's Stupid Menu is a free, open-source Gorilla Tag mod menu with over 2000 mods, including movement, rig, gamemode, visual, safety and cosmetic mods.",
+      "url": "https://iidk.online/",
+      "image": "https://iidk.online/logo.png",
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "downloadUrl": "https://iidk.online/win",
+      "publisher": { "@id": "https://iidk.online/#org" }
+    }
+  ]
+}
+</script>
 </head>
 <body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
     <div id="particles-js"></div>
@@ -47,8 +98,8 @@
             <div class="mx-auto max-w-5xl px-0 md:px-4">
                 <div class="pt-10"></div>
               <div class="flex flex-col justify-center items-center">
-                             <center></center> <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/icon.png" width="200">
-                <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/title.png" width="350">
+                             <center></center> <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/icon.png" width="200" height="200" alt="">
+                <img src="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/media/branch/master/Resources/Git/title.png" width="350" alt="ii's Stupid Menu">
               </div>          
               
 
@@ -56,9 +107,9 @@
 
                 <div class="pt-2"></div>
 
-                <div class="bg-gray-800 p-2 md:p-1 rounded-sm drop-shadow text-center flex flex-wrap justify-center gap-1 text-white">
-                A feature-packed, open source menu for <b>Gorilla Tag</b>  with <a href="/features" class="text-orange-400 hover:underline">over 2000 mods</a>. Why settle for something boring when you can have something <span class="text-orange-400">stupidly good</span>?
-                      </div>
+                <h1 class="bg-gray-800 p-2 md:p-1 rounded-sm drop-shadow text-center text-white">
+                A feature-packed, open source <b>Gorilla Tag</b> mod menu with <a href="/features" class="text-orange-400 hover:underline">over 2000 mods</a>. Why settle for something boring when you can have something <span class="text-orange-400">stupidly good</span>?
+                      </h1>
 
                 <div class="items-center justify-center text-center">
                     <div class="pt-4">
@@ -92,23 +143,23 @@
                   </ul>
                 </div>
                       <div class="pt-16" id="download"><a id="installation"></a></div>
-                 <p class="text-2xl font-bold text-center text-white">
+                 <h2 class="text-2xl font-bold text-center text-white">
                    Installation
-                 </p>
+                 </h2>
                  <div class="pt-2">
                  </div>
                  
                                  <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
-                 <p class="text-xl font-bold text-white">
+                 <h3 class="text-xl font-bold text-white">
                    Windows
-                 </p>
+                 </h3>
                    <p>
                      Download <a href="https://iidk.online/win" class="text-orange-400"><u>the installer</u></a> and run it. Alternatively, you can use <a href="https://tianjo.cc/goldentrophy/MonkeModManager" class="text-orange-400"><u>Monke Mod Manager</u></a> or PowerShell, which is listed below.
                                    </p>
                                    <hr class="opacity-0 pt-3">
-                                   <p class="text-xl font-bold text-white">
+                                   <h3 class="text-xl font-bold text-white">
                                      Linux
-                                   </p>
+                                   </h3>
                                    <p>
                                      Run this in the terminal <span class="opacity-50">(curl, jq, and unzip required!)</span>
                                    </p>
@@ -116,9 +167,9 @@
                                      <code>curl -fsSL https://iidk.online/lx | bash</code>
                                    </p>
                                                                       <hr class="opacity-0 pt-3">
-                                   <p class="text-xl font-bold text-white">
+                                   <h3 class="text-xl font-bold text-white">
                                      PowerShell
-                                   </p>
+                                   </h3>
                                    <p>
                                      Paste this into PowerShell.
                                    </p>
@@ -126,9 +177,9 @@
                                      <code>irm https://iidk.online/ps | iex</code>
                                    </p>
                                                                       <hr class="opacity-0 pt-3">
-                                   <p class="text-xl font-bold text-white">
+                                   <h3 class="text-xl font-bold text-white">
                                      Manual
-                                   </p>
+                                   </h3>
                                    <p>
                                      <a href="https://tianjo.cc/goldentrophy/iis.Stupid.Menu/releases/download/latest/iis_Stupid_Menu.dll" class="text-orange-400"><u>Download the DLL</u></a> and put it in your BepInEx plugins folder. If you are building from source, <b>set your GamePath in Directory.Build.props</b>, then build the project. The DLL goes straight into your plugins folder.
                                    </p>
@@ -142,9 +193,9 @@
                       </div>
                       </div>
               <div class="pt-10">
-                 <p class="text-2xl font-bold text-center text-white">
+                 <h2 class="text-2xl font-bold text-center text-white">
                    Why open source?
-                 </p>
+                 </h2>
                  <div class="pt-2">
                  </div>
                                                                          <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
@@ -156,9 +207,9 @@
 
                 </div>
                       <div class="pt-10">
-                 <p class="text-2xl font-bold text-center text-white">
+                 <h2 class="text-2xl font-bold text-center text-white">
                    Compatibility
-                 </p>
+                 </h2>
                  <div class="pt-2">
                  </div>
                         
@@ -262,9 +313,9 @@
   <p>✅ Works as intended ; ⚠️ Limited functionality ; ❌ Not functional ; ❔ Untested</p>
 </div>
                       <div class="pt-10">
-                 <p class="text-2xl font-bold text-center text-white">
+                 <h2 class="text-2xl font-bold text-center text-white">
                    Headset Compatibility
-                 </p>
+                 </h2>
                  <div class="pt-2">
                  </div>
                         
@@ -427,9 +478,9 @@
 </div>
 </div>
                                               <div class="pt-10"></div>
-                 <p class="text-2xl font-bold text-center text-white">
+                 <h2 class="text-2xl font-bold text-center text-white">
                    Contact
-                 </p>
+                 </h2>
                  <div class="pt-2">
                  </div>
         <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">
@@ -450,9 +501,9 @@
                         </div>
                         </div>
 <div class="pt-10"></div>
-                 <p class="text-2xl font-bold text-center text-white">
+                 <h2 class="text-2xl font-bold text-center text-white">
                    Data and Privacy
-                 </p>
+                 </h2>
                  <div class="pt-2">
                  </div>
                                                          <div class="bg-gray-600 p-2 px-2 rounded-sm drop-shadow gap-1 text-white">

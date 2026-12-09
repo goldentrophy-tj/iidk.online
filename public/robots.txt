@@ -1,9 +1,11 @@
 User-agent: *
 Allow: /$
 Allow: /features
+Allow: /features/
 Allow: /docs/
 Allow: /policy/
 Allow: /malicious
+Allow: /malicious/
 Allow: /*.css$
 Allow: /*.js$
 Allow: /*.png$
