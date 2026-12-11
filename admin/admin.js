@@ -195,6 +195,25 @@
           [{ title: 'Error', render: r => h('code', {}, r.k) }, { title: 'Count', key: 'c', num: true }, { title: 'Versions', key: 'v', num: true }, { title: 'Last seen', key: 'last' }], d.errors.top), 'wide')));
   }
 
+  let crashesOnly = false;
+
+  function recentReports(d) {
+    const cols = [
+          { title: '#', key: 'id' }, { title: 'When', render: r => r.ts.replace('T', ' ').slice(0, 16) }, { title: 'Type', render: r => kindTag(r.kind) },
+          { title: 'Cause', render: r => h('span', {}, causePill(r.cause), ' ', r.confidence + '%') }, { title: 'Signature', render: r => h('span', {}, r.title || r.signature) },
+          { title: 'Uptime', render: r => dur(r.uptime), num: true }, { title: 'Players', key: 'players', num: true }, { title: 'Mode', key: 'gamemode' },
+          { title: 'Menu', key: 'version' }, { title: 'Game', key: 'gameVersion' }];
+    const holder = h('div', {});
+    const button = h('button', { class: 'ghost', style: 'margin-bottom:8px' });
+    const draw = () => {
+      button.textContent = crashesOnly ? 'Showing: Crash!!! only' : 'Showing: all reports';
+      holder.replaceChildren(table(cols, crashesOnly ? d.recentCrashes : d.recent, { onClick: r => openDetail(r.id) }));
+    };
+    button.onclick = () => { crashesOnly = !crashesOnly; draw(); };
+    draw();
+    return h('div', {}, button, holder);
+  }
+
   function renderCrashes(d) {
     const causeItems = ['menu', 'others', 'external', 'unknown'].map(k => ({ k, c: d.causes[k] || 0, color: COLORS[k] })).filter(x => x.c);
     const total = d.total;
@@ -222,12 +241,10 @@
         card('Session length before the report', barList(Object.entries(d.uptimeBuckets).map(([k, c]) => ({ k, c })), { color: '#ffc247' })),
         card('Game versions', barList(d.conditions.game.map(([k, c]) => ({ k, c })), { color: '#4cc3ff' })),
         card('Patterns across crashes', d.patterns.length ? h('div', {}, d.patterns.map(patternCard)) : empty('No crashes reported'), 'wide'),
-        card('Recent reports', table([
-          { title: '#', key: 'id' }, { title: 'When', render: r => r.ts.replace('T', ' ').slice(0, 16) }, { title: 'Type', key: 'kind' },
-          { title: 'Cause', render: r => h('span', {}, causePill(r.cause), ' ', r.confidence + '%') }, { title: 'Signature', render: r => h('span', {}, r.title || r.signature) },
-          { title: 'Uptime', render: r => dur(r.uptime), num: true }, { title: 'Players', key: 'players', num: true }, { title: 'Mode', key: 'gamemode' },
-          { title: 'Menu', key: 'version' }, { title: 'Game', key: 'gameVersion' }], d.recent, { onClick: r => openDetail(r.id) }), 'wide')));
+        card('Recent reports', recentReports(d), 'wide')));
   }
+
+  const kindTag = k => k === 'crash' ? h('span', { class: 'pill crash' }, 'Crash!!!') : k;
 
   async function openDetail(id) {
     const body = $('detailBody');
@@ -237,7 +254,7 @@
       const r = await api('/api/crash?id=' + encodeURIComponent(id));
       const end = r.events.length ? Math.max(...r.events.map(e => e.t)) : 0;
       body.replaceChildren(
-        h('h3', {}, causePill(r.cause), ' ', `Report #${r.id} - ${r.title || r.signature}`),
+        h('h3', {}, causePill(r.cause), ' ', r.kind === 'crash' ? kindTag(r.kind) : null, ' ', `Report #${r.id} - ${r.title || r.signature}`),
         h('div', { class: 'meta', style: 'color:var(--dim)' }, `${r.ts.replace('T', ' ').slice(0, 19)} UTC - ${r.kind} - menu ${r.version} / game ${r.game_version} - ${r.store} ${r.mode} - uptime ${dur(r.uptime)} - lowest FPS ${r.fps_min}`),
         h('div', { class: 'label' }, `Why it was classified ${r.cause} (${r.confidence}% confidence)`),
         h('ul', {}, (r.evidence.length ? r.evidence : ['no strong signals']).map(e => h('li', {}, e))),

@@ -320,15 +320,17 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
             };
         });
 
-        const recent = rows.slice(0, 60).map(r => ({
+        const toRecent = r => ({
             id: r.id, ts: r.ts, kind: r.kind, version: r.version, gameVersion: r.game_version, store: r.store, mode: r.mode,
             title: r.title, signature: r.signature, cause: r.cause, confidence: r.confidence, uptime: r.uptime, fpsMin: r.fps_min, players: r.players, gamemode: r.gamemode
-        }));
+        });
+        const recent = rows.slice(0, 60).map(toRecent);
+        const recentCrashes = rows.filter(r => r.kind === 'crash').slice(0, 60).map(toRecent);
 
         return {
             days, version, total: rows.length, byKind, causes, daily: Object.values(daily).sort((a, b) => a.day.localeCompare(b.day)),
             uptimeBuckets, conditions: { game: top(conditions.game, 8), store: top(conditions.store, 4), mode: top(conditions.mode, 4) },
-            patterns, recent
+            patterns, recent, recentCrashes
         };
     }
 
