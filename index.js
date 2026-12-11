@@ -1942,6 +1942,8 @@ async function restartServer() {
     server.closeAllConnections();
     require('./frontend').server.close();
     require('./frontend').server.closeAllConnections();
+    require('./domains').server.close();
+    require('./domains').server.closeAllConnections();
     if (adminServer) {
         adminServer.close();
         adminServer.closeAllConnections();
@@ -1964,6 +1966,11 @@ init().then(() => {
     const frontendPort = Number(port) + 1;
     require('./frontend').server.listen(frontendPort, () => {
         console.log(`Frontend started at http://localhost:${frontendPort}/`);
+    });
+
+    const domainsPort = process.env.DOMAINS_PORT || 8090;
+    require('./domains').server.listen(domainsPort, () => {
+        console.log(`Domain list started at http://localhost:${domainsPort}/`);
     });
 
     // Admin dashboard: the first free port above the frontend
