@@ -175,7 +175,7 @@
         kpi(funnel.started ? pct(funnel.completed || 0, funnel.started) + '%' : 'n/a', 'Update success')),
       h('div', { class: 'grid' },
         card('Daily active installs', lineChart([{ label: 'Installs', points: d.installs.daily.map(x => ({ x: x.day, y: x.c })) }]), 'two'),
-        card('Platform', h('div', {}, donut(dist(d.stores, 'k')), h('div', { class: 'label' }, 'Mode'), donut(dist(d.modes, 'k'))), 'third'),
+        card('Platform', h('div', {}, donut(dist(d.stores, 'k')), h('div', { class: 'label' }, 'Mode'), donut(dist(d.modes, 'k')), h('div', { class: 'label' }, 'Build'), donut(dist(d.platforms, 'k'))), 'third'),
         card('Menu versions', barList(dist(d.versions, 'k'), { valueFmt: v => v + ' installs' })),
         card('Game versions', barList(dist(d.gameVersions, 'k'), { color: '#4cc3ff', valueFmt: v => v + ' installs' })),
         card('Most used modules', barList(d.modules.top.slice(0, 20), { valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
@@ -255,7 +255,7 @@
       const end = r.events.length ? Math.max(...r.events.map(e => e.t)) : 0;
       body.replaceChildren(
         h('h3', {}, causePill(r.cause), ' ', r.kind === 'crash' ? kindTag(r.kind) : null, ' ', `Report #${r.id} - ${r.title || r.signature}`),
-        h('div', { class: 'meta', style: 'color:var(--dim)' }, `${r.ts.replace('T', ' ').slice(0, 19)} UTC - ${r.kind} - menu ${r.version} / game ${r.game_version} - ${r.store} ${r.mode} - uptime ${dur(r.uptime)} - lowest FPS ${r.fps_min}`),
+        h('div', { class: 'meta', style: 'color:var(--dim)' }, `${r.ts.replace('T', ' ').slice(0, 19)} UTC - ${r.kind} - menu ${r.version} / game ${r.game_version} - ${r.store} ${r.platform || ''} ${r.mode} - uptime ${dur(r.uptime)} - lowest FPS ${r.fps_min}`),
         h('div', { class: 'label' }, `Why it was classified ${r.cause} (${r.confidence}% confidence)`),
         h('ul', {}, (r.evidence.length ? r.evidence : ['no strong signals']).map(e => h('li', {}, e))),
         h('div', { class: 'label' }, 'Hardware and memory'),

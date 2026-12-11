@@ -144,10 +144,11 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
     async function init() {
         await dbRun(`CREATE TABLE IF NOT EXISTS tel_crashes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, day TEXT NOT NULL, install TEXT NOT NULL,
-            kind TEXT NOT NULL, version TEXT, game_version TEXT, store TEXT, mode TEXT,
+            kind TEXT NOT NULL, version TEXT, game_version TEXT, store TEXT, mode TEXT, platform TEXT,
             signature TEXT NOT NULL, title TEXT, cause TEXT NOT NULL, confidence INTEGER, scores TEXT, evidence TEXT,
             uptime INTEGER, fps_min REAL, players INTEGER, gamemode TEXT, hw TEXT, mem TEXT, room TEXT,
             modules TEXT, toggles TEXT, events TEXT, log TEXT)`);
+        await dbRun('ALTER TABLE tel_crashes ADD COLUMN platform TEXT').catch(() => {});
         await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_day ON tel_crashes (day, signature)');
         await purge();
         setInterval(() => purge().catch(e => console.error('Crash purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
@@ -196,6 +197,7 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
             install: crypto.createHmac('sha256', hashKey || 'telemetry').update('tel:' + body.install).digest('hex').slice(0, 32),
             kind: body.kind, version, gameVersion,
             store: ['steam', 'quest'].includes(body.store) ? body.store : 'unknown',
+            platform: ['PC', 'Quest'].includes(body.platform) ? body.platform : 'unknown',
             mode: ['pc', 'vr'].includes(body.mode) ? body.mode : 'unknown',
             uptime: safeInt(body.uptime, 0, 86400 * 7),
             fpsMin: safeNum(body.fpsMin, 0, 10000),
@@ -219,10 +221,10 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
         const log = report.kind === 'lowfps' ? '' : analysis.text.slice(0, MAX_LOG);
         const now = new Date();
         const result = await dbRun(`INSERT INTO tel_crashes
-            (ts, day, install, kind, version, game_version, store, mode, signature, title, cause, confidence, scores, evidence,
+            (ts, day, install, kind, version, game_version, store, mode, platform, signature, title, cause, confidence, scores, evidence,
              uptime, fps_min, players, gamemode, hw, mem, room, modules, toggles, events, log)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [now.toISOString(), now.toISOString().slice(0, 10), report.install, report.kind, report.version, report.gameVersion, report.store, report.mode,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [now.toISOString(), now.toISOString().slice(0, 10), report.install, report.kind, report.version, report.gameVersion, report.store, report.mode, report.platform,
                 sig, title, verdict.cause, verdict.confidence, JSON.stringify(verdict.scores), JSON.stringify(verdict.evidence),
                 report.uptime, report.fpsMin, report.room.players, report.room.gamemode, JSON.stringify(report.hw), JSON.stringify(report.mem), JSON.stringify(report.room),
                 JSON.stringify(report.modules), JSON.stringify(report.toggles), JSON.stringify(report.events), log]);

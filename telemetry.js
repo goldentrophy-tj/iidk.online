@@ -29,6 +29,7 @@ const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 12 }; // per client, per hou
 
 const STORES = new Set(['steam', 'quest', 'unknown']);
 const MODES = new Set(['pc', 'vr', 'unknown']);
+const PLATFORMS = new Set(['PC', 'Quest']);
 const UPDATE_EVENTS = new Set(['prompted', 'started', 'completed', 'failed']);
 // Yes/no flags a menu install can report (the menu never sends anything but these names)
 const FEATURES = new Set(['poll_shown', 'poll_answered', 'tutorial_watched', 'new_install', 'menu_networking',
@@ -63,6 +64,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         await dbRun(`CREATE TABLE IF NOT EXISTS tel_installs (
             day TEXT NOT NULL, install TEXT NOT NULL, version TEXT, game_version TEXT, store TEXT, mode TEXT,
             PRIMARY KEY (day, install))`);
+        await dbRun('ALTER TABLE tel_installs ADD COLUMN platform TEXT').catch(() => {});
         await dbRun(`CREATE TABLE IF NOT EXISTS tel_counts (
             day TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, game_version TEXT NOT NULL, n INTEGER NOT NULL,
             PRIMARY KEY (day, kind, key, version, game_version))`);
@@ -126,6 +128,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             version,
             gameVersion,
             store: STORES.has(body.store) ? body.store : 'unknown',
+            platform: PLATFORMS.has(body.platform) ? body.platform : 'unknown',
             mode: MODES.has(body.mode) ? body.mode : 'unknown',
             counts: [], // { kind, key, n }
             features: [...new Set((Array.isArray(body.features) ? body.features.slice(0, 40) : []).filter(f => typeof f === 'string' && (FEATURES.has(f) || THEME_FEATURE.test(f))))]
@@ -177,8 +180,8 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
 
     async function record(report) {
         const day = today();
-        await dbRun(`INSERT OR REPLACE INTO tel_installs (day, install, version, game_version, store, mode) VALUES (?, ?, ?, ?, ?, ?)`,
-            [day, report.install, report.version, report.gameVersion, report.store, report.mode]);
+        await dbRun(`INSERT OR REPLACE INTO tel_installs (day, install, version, game_version, store, mode, platform) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [day, report.install, report.version, report.gameVersion, report.store, report.mode, report.platform]);
         for (const feature of report.features)
             await dbRun('INSERT OR IGNORE INTO tel_features (day, install, feature, version) VALUES (?, ?, ?, ?)', [day, report.install, feature, report.version]);
         for (const c of report.counts) {
@@ -202,7 +205,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         const distribution = column => dbAll(
             `SELECT COALESCE(${column}, 'unknown') AS k, COUNT(DISTINCT install) AS c FROM tel_installs WHERE day >= ? GROUP BY k ORDER BY c DESC LIMIT 20`, [since]);
 
-        const [dau, unique, versions, gameVersions, stores, modes, versionList,
+        const [dau, unique, versions, gameVersions, stores, modes, platforms, versionList,
             errors, errorsDaily, modules, modulesLeast, features, newUsers, perf, perfDaily, updates, updateFails, patches, moduleTotal] = await Promise.all([
             dbAll(`SELECT day, COUNT(*) AS c FROM tel_installs WHERE day >= ?${vf} GROUP BY day ORDER BY day`, p()),
             dbGet(`SELECT COUNT(DISTINCT install) AS c FROM tel_installs WHERE day >= ?${vf}`, p()),
@@ -210,6 +213,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
             distribution('game_version'),
             distribution('store'),
             distribution('mode'),
+            distribution('platform'),
             dbAll(`SELECT version AS k, MAX(day) AS last FROM tel_installs WHERE day >= ? GROUP BY version ORDER BY last DESC, version DESC LIMIT 30`, [daysAgo(RETENTION_DAYS)]),
             counts('error', "key AS k, SUM(n) AS c, COUNT(DISTINCT version) AS v, MAX(day) AS last", `GROUP BY key HAVING MAX(day) >= '${daysAgo(ERROR_EXPIRY_DAYS)}'`, 'ORDER BY c DESC', 40),
             counts('error', 'day, SUM(n) AS c', 'GROUP BY day', 'ORDER BY day'),
@@ -233,7 +237,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
         return {
             days, version: version || null, generated: new Date().toISOString(),
             installs: { unique: unique ? unique.c : 0, today: today_ ? today_.c : 0, daily: dau },
-            versions, gameVersions, stores, modes, versionList: versionList.map(v => v.k),
+            versions, gameVersions, stores, modes, platforms, versionList: versionList.map(v => v.k),
             errors: { top: errors, daily: errorsDaily },
             modules: { top: modules, least: modulesLeast, total: moduleTotal[0] ? moduleTotal[0].c || 0 : 0 },
             features: Object.fromEntries(features.map(f => [f.k, f.c])),
