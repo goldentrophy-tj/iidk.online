@@ -352,6 +352,9 @@ const PATRON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // Tier name (sent by the Discord bot) -> menu color; unknown tiers get no color (menu falls back to white)
 const PATRON_COLORS = {
     "The King": "#9819ed",
+    "Developer - PC": "#fdbd8b",
+    "Developer - Quest": "#93beff",
+    "Contributor": "#5dadec",
     "The Cooler Supporter": "#ffde90",
     "Supporter": "#ffcc4d",
     "Donor": "#c4c9c8"
