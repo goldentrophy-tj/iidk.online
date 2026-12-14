@@ -137,7 +137,7 @@ function classify(report, analysis) {
     return { cause, confidence: total ? Math.round((ranked[0][1] / total) * 100) : 0, scores, evidence };
 }
 
-function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
+function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
     const hits = new Map();
     const globalHits = [];
 
@@ -228,6 +228,13 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
                 sig, title, verdict.cause, verdict.confidence, JSON.stringify(verdict.scores), JSON.stringify(verdict.evidence),
                 report.uptime, report.fpsMin, report.room.players, report.room.gamemode, JSON.stringify(report.hw), JSON.stringify(report.mem), JSON.stringify(report.room),
                 JSON.stringify(report.modules), JSON.stringify(report.toggles), JSON.stringify(report.events), log]);
+        if (livelog) {
+            const saved = await dbGet('SELECT id FROM tel_crashes WHERE install = ? AND ts = ?', [report.install, now.toISOString()]);
+            await livelog.add({
+                type: report.kind, key: title, n: 1, version: report.version, gameVersion: report.gameVersion, store: report.store,
+                platform: report.platform, mode: report.mode, who: report.install.slice(0, 6), cause: verdict.cause, ref: saved ? saved.id : null
+            });
+        }
         return { signature: sig, cause: verdict.cause };
     }
 
@@ -241,12 +248,16 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
     }
 
     // Overview: counts, causes over time, and a pattern breakdown per crash signature
-    async function overview(days, version) {
+    async function overview(days, version, gameVersion) {
         days = Math.min(Math.max(parseInt(days, 10) || 30, 1), RETENTION_DAYS);
-        version = typeof version === 'string' && /^[A-Za-z0-9_ .:+()/\-]{1,24}$/.test(version) ? version : null;
+        const validVersion = v => typeof v === 'string' && /^[A-Za-z0-9_ .:+()/\-]{1,24}$/.test(v) ? v : null;
+        version = validVersion(version);
+        gameVersion = validVersion(gameVersion);
         const since = daysAgo(days);
-        const vf = version ? ' AND version = ?' : '';
-        const args = version ? [since, version] : [since];
+        // tel_crashes and tel_counts both keep version and game_version, so the same filter narrows the reports and the baseline they are compared with
+        const vf = (version ? ' AND version = ?' : '') + (gameVersion ? ' AND game_version = ?' : '');
+        const args = [since, ...(version ? [version] : []), ...(gameVersion ? [gameVersion] : [])];
+        const gameList = await dbAll('SELECT game_version AS k, COUNT(*) AS c FROM tel_crashes WHERE day >= ? GROUP BY game_version ORDER BY MAX(id) DESC LIMIT 30', [since]);
 
         const rows = await dbAll(`SELECT id, ts, day, install, kind, version, game_version, store, mode, signature, title, cause, confidence,
             uptime, fps_min, players, gamemode, modules, toggles, events, hw, mem FROM tel_crashes WHERE day >= ?${vf} ORDER BY id DESC LIMIT 3000`, args);
@@ -330,7 +341,7 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey }) {
         const recentCrashes = rows.filter(r => r.kind === 'crash').slice(0, 60).map(toRecent);
 
         return {
-            days, version, total: rows.length, byKind, causes, daily: Object.values(daily).sort((a, b) => a.day.localeCompare(b.day)),
+            days, version, gameVersion, gameVersionList: gameList.map(g => g.k), total: rows.length, byKind, causes, daily: Object.values(daily).sort((a, b) => a.day.localeCompare(b.day)),
             uptimeBuckets, conditions: { game: top(conditions.game, 8), store: top(conditions.store, 4), mode: top(conditions.mode, 4) },
             patterns, recent, recentCrashes
         };

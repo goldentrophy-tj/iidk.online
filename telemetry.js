@@ -57,7 +57,7 @@ function count(value, max) {
     return Number.isInteger(value) && value >= 1 && value <= max ? value : null;
 }
 
-function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
+function createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog }) {
     const hits = new Map(); // ip -> timestamps
 
     async function init() {
@@ -189,6 +189,14 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey }) {
                 ON CONFLICT (day, kind, key, version, game_version) DO UPDATE SET n = n + excluded.n`,
                 [day, c.kind, c.key, report.version, report.gameVersion, c.n]);
         }
+
+        if (livelog)
+            for (const c of report.counts)
+                if (c.kind === 'error' || c.kind === 'patch' || c.kind === 'update_fail')
+                    await livelog.add({
+                        type: c.kind, key: c.key, n: c.n, version: report.version, gameVersion: report.gameVersion,
+                        store: report.store, platform: report.platform, mode: report.mode, who: report.install.slice(0, 6)
+                    });
     }
 
     // Everything the admin dashboard shows, for the last `days` days, optionally for one menu version

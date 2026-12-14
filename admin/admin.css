@@ -94,3 +94,25 @@ pre { background: var(--bg); border: 1px solid var(--line); padding: 10px; overf
 .ev { max-height: 260px; overflow: auto; }
 .ev div { padding: 2px 0; border-bottom: 1px solid var(--line); font: 12px var(--mono); }
 .ev .local { color: var(--accent); } .ev .module { color: var(--good); }
+
+/* Log tab */
+.logbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.chipbtn { background: transparent; color: var(--dim); border: 1px solid var(--line, #2a2e3a); padding: 3px 10px; cursor: pointer; font: inherit; }
+.chipbtn.on { color: var(--text, #e8e8ee); border-color: currentColor; }
+.chipbtn.on.error, .ltype.error { color: #ff5a5f; }
+.chipbtn.on.patch, .ltype.patch { color: #ffc247; }
+.chipbtn.on.update_fail, .ltype.update_fail { color: #ff8000; }
+.chipbtn.on.crash, .ltype.crash { color: #ff5a5f; }
+.chipbtn.on.unclean, .ltype.unclean { color: #b07cff; }
+.chipbtn.on.lowfps, .ltype.lowfps { color: #4cc3ff; }
+.logsearch { flex: 1; min-width: 160px; max-width: 260px; }
+.followlabel { color: var(--dim); display: inline-flex; align-items: center; gap: 4px; }
+.logcount { color: var(--dim); margin-left: auto; }
+.logbox { height: calc(100vh - 230px); min-height: 280px; overflow-y: auto; background: #0d0f14; border: 1px solid #2a2e3a; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.logrow { display: grid; grid-template-columns: 68px 92px 1fr auto; gap: 10px; padding: 1px 8px; border-bottom: 1px solid #14171e; }
+.logrow.click { cursor: pointer; }
+.logrow.click:hover { background: #171a22; }
+.logrow .lt, .logrow .lwho { color: var(--dim); white-space: nowrap; }
+.logrow .lmsg { overflow-wrap: anywhere; }
+.logrow .lmsg b { color: var(--dim); font-weight: normal; }
+.logrow .ltype { text-transform: uppercase; font-size: 11px; }

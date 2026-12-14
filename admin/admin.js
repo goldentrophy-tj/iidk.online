@@ -272,15 +272,116 @@
     } catch (e) { body.replaceChildren(h('p', {}, e.message)); }
   }
 
+  // ---- live log ----
+  const LOG_TYPES = [['error', 'Errors'], ['patch', 'Patch failures'], ['update_fail', 'Update failures'], ['crash', 'Crashes'], ['unclean', 'Unclean exits'], ['lowfps', 'Low FPS']];
+  const LOG_MAX_ROWS = 1000;
+  const log = { lastId: 0, paused: false, follow: true, search: '', types: new Set(LOG_TYPES.map(t => t[0])), box: null, count: null, built: false, polling: false, token: 0 };
+
+  function logParams(extra) {
+    const p = new URLSearchParams(extra);
+    p.set('type', [...log.types].join(','));
+    if ($('version').value) p.set('version', $('version').value);
+    if ($('game').value) p.set('game', $('game').value);
+    if (log.search) p.set('q', log.search);
+    return p;
+  }
+
+  function logRow(r) {
+    const time = r.ts.slice(11, 19);
+    const where = [r.version && 'menu ' + r.version, r.gameVersion && 'game ' + r.gameVersion, [r.store, r.platform, r.mode].filter(x => x && x !== 'unknown').join(' ')].filter(Boolean).join(' - ');
+    const opens = r.ref && (r.type === 'crash' || r.type === 'unclean' || r.type === 'lowfps');
+    return h('div', { class: 'logrow ' + r.type + (opens ? ' click' : ''), ...(opens ? { onclick: () => openDetail(r.ref) } : {}) },
+      h('span', { class: 'lt' }, time), h('span', { class: 'ltype ' + r.type }, r.type.replace('_', ' ')),
+      h('span', { class: 'lmsg' }, r.key, r.n > 1 ? h('b', {}, '  x' + r.n) : null, r.cause ? h('span', { class: 'pill ' + r.cause, style: 'margin-left:8px' }, r.cause) : null),
+      h('span', { class: 'lwho' }, (r.who ? '#' + r.who + '  ' : '') + where));
+  }
+
+  function appendLog(rows, replace) {
+    if (!log.box) return;
+    const stick = log.follow;
+    if (replace) log.box.replaceChildren();
+    for (const r of rows) log.box.append(logRow(r));
+    while (log.box.childElementCount > LOG_MAX_ROWS) log.box.firstElementChild.remove();
+    if (!log.box.childElementCount) log.box.append(empty('No log entries yet. Menus report errors in batches, so this fills as installs check in.'));
+    else log.box.querySelectorAll('.empty').forEach(e => e.remove());
+    log.count.textContent = log.box.childElementCount + ' lines';
+    if (stick) log.box.scrollTop = log.box.scrollHeight;
+  }
+
+  function buildLog() {
+    const typeChips = LOG_TYPES.map(([k, label]) => {
+      const chip = h('button', { class: 'chipbtn on ' + k, onclick: () => { log.types.has(k) ? log.types.delete(k) : log.types.add(k); chip.classList.toggle('on', log.types.has(k)); reloadLog(); } }, label);
+      return chip;
+    });
+    const search = h('input', { type: 'search', placeholder: 'Filter text', maxlength: '80', spellcheck: 'false', class: 'logsearch' });
+    let timer = 0;
+    search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { log.search = search.value; reloadLog(); }, 300); });
+    const pause = h('button', { class: 'ghost' }, 'Pause');
+    pause.onclick = () => { log.paused = !log.paused; pause.textContent = log.paused ? 'Resume' : 'Pause'; setLogStatus(); };
+    const follow = h('label', { class: 'followlabel' }, h('input', { type: 'checkbox', checked: '' }), ' Follow newest');
+    follow.firstChild.addEventListener('change', e => { log.follow = e.target.checked; if (log.follow && log.box) log.box.scrollTop = log.box.scrollHeight; });
+    const clear = h('button', { class: 'ghost' }, 'Clear screen');
+    clear.onclick = () => appendLog([], true);
+    log.count = h('span', { class: 'logcount' }, '');
+    log.box = h('div', { class: 'logbox', role: 'log', 'aria-live': 'off' });
+    log.box.addEventListener('scroll', () => {
+      const atEnd = log.box.scrollHeight - log.box.scrollTop - log.box.clientHeight < 24;
+      if (!atEnd && log.follow) { log.follow = false; follow.firstChild.checked = false; }
+    });
+    $('log').replaceChildren(h('div', { class: 'logbar' }, typeChips, search, pause, follow, clear, log.count), log.box);
+    log.built = true;
+  }
+
+  function setLogStatus() {
+    setStatus(log.paused ? 'Paused' : 'Live - checking every 2s. Menus send error batches about every 10 minutes, so lines arrive in bursts');
+  }
+
+  async function reloadLog() {
+    if (!log.built) buildLog();
+    const token = ++log.token;
+    try {
+      const d = await api('/api/log?' + logParams({ limit: '300' }));
+      if (token !== log.token) return;
+      log.lastId = d.lastId;
+      fillGames(d.games);
+      if ($('version').options.length <= 1) fillVersions(d.versions);
+      appendLog(d.rows, true);
+      setLogStatus();
+    } catch (e) { if (token === log.token) setStatus(e.message); }
+  }
+
+  async function pollLog() {
+    if (tab !== 'log' || log.paused || log.polling || $('app').hidden || document.hidden || !log.built) return;
+    log.polling = true;
+    const token = log.token;
+    try {
+      // Rows that match the filters after the last id we have. lastId only moves to the newest id the server has, matched or not.
+      const d = await api('/api/log?' + logParams({ after: String(log.lastId), limit: '500' }));
+      if (token !== log.token) return;
+      if (d.rows.length) appendLog(d.rows, false);
+      log.lastId = Math.max(log.lastId, d.rows.length ? d.rows[d.rows.length - 1].id : 0, d.lastId);
+    } catch { /* the next poll tries again */ }
+    finally { log.polling = false; }
+  }
+
   // ---- loading ----
   function setStatus(text) { $('status').textContent = text; }
+
+  function fillGames(list) {
+    const select = $('game'), current = select.value;
+    if (select.options.length - 1 === list.length && list.every((v, i) => select.options[i + 1].value === v)) return;
+    select.replaceChildren(h('option', { value: '' }, 'All game versions'), ...list.map(v => h('option', { value: v }, v)));
+    select.value = list.includes(current) ? current : '';
+  }
 
   async function load() {
     const token = ++loadToken;
     const params = new URLSearchParams({ days: $('range').value });
     if ($('version').value) params.set('version', $('version').value);
+    if (tab === 'crashes' && $('game').value) params.set('game', $('game').value);
     setStatus('Loading...');
     try {
+      if (tab === 'log') { await reloadLog(); return; }
       if (tab === 'overview') {
         const d = await api('/api/summary?' + params);
         if (token !== loadToken) return;
@@ -290,6 +391,7 @@
       } else {
         const d = await api('/api/crashes?' + params);
         if (token !== loadToken) return;
+        fillGames(d.gameVersionList);
         $('crashes').replaceChildren(renderCrashes(d));
         setStatus('Updated ' + new Date().toLocaleTimeString() + ' - crash reports are kept for 60 days');
       }
@@ -319,14 +421,17 @@
   $('refresh').addEventListener('click', load);
   $('range').addEventListener('change', load);
   $('version').addEventListener('change', load);
+  $('game').addEventListener('change', load);
   $('detailClose').addEventListener('click', () => $('detail').close());
   document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
     tab = btn.dataset.tab;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
-    $('overview').hidden = tab !== 'overview'; $('crashes').hidden = tab !== 'crashes';
+    $('overview').hidden = tab !== 'overview'; $('crashes').hidden = tab !== 'crashes'; $('log').hidden = tab !== 'log';
+    $('game').hidden = tab === 'overview'; $('range').hidden = tab === 'log';
     load();
   }));
-  setInterval(() => { if (!$('app').hidden && !document.hidden && !$('detail').open) load(); }, 60000);
+  setInterval(() => { if (tab !== 'log' && !$('app').hidden && !document.hidden && !$('detail').open) load(); }, 60000);
+  setInterval(pollLog, 2000);
 
   api('/api/session').then(r => r.authenticated ? showApp() : showLogin()).catch(showLogin);
 })();

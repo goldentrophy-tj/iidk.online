@@ -27,6 +27,7 @@
     <nav>
       <button class="tab active" data-tab="overview">Overview</button>
       <button class="tab" data-tab="crashes">Crashes</button>
+      <button class="tab" data-tab="log">Log</button>
     </nav>
     <div class="controls">
       <select id="range" aria-label="Range">
@@ -35,6 +36,7 @@
         <option value="90">Last 90 days</option>
       </select>
       <select id="version" aria-label="Menu version"><option value="">All versions</option></select>
+      <select id="game" aria-label="Game version" hidden><option value="">All game versions</option></select>
       <button id="refresh">Refresh</button>
       <button id="logout" class="ghost">Sign out</button>
     </div>
@@ -43,6 +45,7 @@
     <div id="status" role="status"></div>
     <section id="overview"></section>
     <section id="crashes" hidden></section>
+    <section id="log" hidden></section>
   </main>
 </div>
 

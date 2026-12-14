@@ -192,7 +192,7 @@ function isPrivateAddress(address) {
     return x === 10 || x === 127 || (x === 192 && y === 168) || (x === 172 && y >= 16 && y <= 31) || (x === 169 && y === 254);
 }
 
-function start({ firstPort, telemetry, crashes, hashIp }) {
+function start({ firstPort, telemetry, crashes, livelog, hashIp }) {
     const host = process.env.ADMIN_HOST || '0.0.0.0';
     const allowPublic = process.env.ADMIN_ALLOW_PUBLIC === '1';
     const extraHosts = (process.env.ADMIN_ALLOWED_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
@@ -483,7 +483,13 @@ function start({ firstPort, telemetry, crashes, hashIp }) {
                 return send(response, 200, await telemetry.summary(url.searchParams.get('days'), url.searchParams.get('version')));
 
             if (request.method === 'GET' && pathname === '/api/crashes')
-                return send(response, 200, await crashes.overview(url.searchParams.get('days'), url.searchParams.get('version')));
+                return send(response, 200, await crashes.overview(url.searchParams.get('days'), url.searchParams.get('version'), url.searchParams.get('game')));
+
+            if (request.method === 'GET' && pathname === '/api/log')
+                return send(response, 200, await livelog.query({
+                    after: url.searchParams.get('after'), limit: url.searchParams.get('limit'), type: url.searchParams.get('type'),
+                    version: url.searchParams.get('version'), game: url.searchParams.get('game'), search: url.searchParams.get('q')
+                }));
 
             if (request.method === 'GET' && pathname === '/api/crash') {
                 const row = await crashes.detail(url.searchParams.get('id'));

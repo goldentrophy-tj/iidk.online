@@ -93,8 +93,10 @@ const bannedUrls = [
 
 const { createTelemetry } = require('./telemetry');
 const { createCrashes } = require('./crashes');
-const telemetry = createTelemetry({ dbRun, dbAll, dbGet, hashKey });
-const crashes = createCrashes({ dbRun, dbAll, dbGet, hashKey });
+const { createLiveLog } = require('./livelog');
+const livelog = createLiveLog({ dbRun, dbAll });
+const telemetry = createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog });
+const crashes = createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog });
 const installGate = require('./installGate').createInstallGate();
 let adminServer = null;
 
@@ -300,6 +302,7 @@ async function init() {
 
     await telemetry.init();
     await crashes.init();
+    await livelog.init();
     console.log('Initialized telemetry');
 }
 
@@ -1977,7 +1980,7 @@ init().then(() => {
     });
 
     // Admin dashboard: the first free port above the frontend
-    require('./admin').start({ firstPort: frontendPort + 1, telemetry, crashes, hashIp })
+    require('./admin').start({ firstPort: frontendPort + 1, telemetry, crashes, livelog, hashIp })
         .then(({ server: started }) => { adminServer = started; })
         .catch(error => console.error('Admin dashboard failed to start:', error.message));
 }).catch(error => {
