@@ -78,7 +78,7 @@ function analyzeLog(log) {
         if (frames.length >= 8) break;
     }
     const top = frames.slice(0, 6).concat(managed.slice(0, 6));
-    const reasonLine = lines.find(l => /(exception|access violation|fatal|stack overflow|out of memory|device (lost|removed)|assertion|signal \d+|SIG[A-Z]+)/i.test(l)) || '';
+    const reasonLine = lines.find(l => !/SymGetSym|SymType|function-name/i.test(l) && /(exception|access violation|fatal|stack overflow|out of memory|device (lost|removed)|assertion|signal \d+|SIG[A-Z]+)/i.test(l)) || '';
     const reason = safeText(reasonLine.replace(/0x[0-9a-f]+/gi, '').trim(), 100);
 
     return { marker: marker >= 0, frames: top, managed, reason, text };
@@ -92,9 +92,9 @@ function signatureFor(kind, analysis) {
     const basis = [analysis.reason.replace(/\d+/g, '#'), ...analysis.frames.slice(0, 4).map(f => f.replace(/\d{3,}/g, '#')), ...analysis.managed.slice(0, 4)].join('|');
     const sig = crypto.createHash('sha1').update(basis).digest('hex').slice(0, 10);
     const short = f => f.split('.').slice(-1)[0];
-    const m = analysis.managed;
-    const chain = m.length ? ' | ' + short(m[0]) + (m.length > 1 ? ' <- ' + short(m[m.length - 1]) : '') : '';
-    return { sig, title: safeText(`${analysis.reason || 'Crash'}${analysis.frames[0] ? ' @ ' + analysis.frames[0] : ''}${chain}`, 200) };
+    const m = analysis.managed.map(short);
+    const chain = m.length ? ' | ' + (m.length > 4 ? m.slice(0, 3).join(' < ') + ' ... ' + m[m.length - 1] : m.join(' < ')) : '';
+    return { sig, title: safeText(`${analysis.reason || 'Crash'}${analysis.frames[0] ? ' @ ' + analysis.frames[0] : ''}${chain}`, 220) };
 }
 
 // ---- Cause scoring: menu vs other players vs external (driver, VR runtime, memory, user) ----
@@ -155,10 +155,24 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
             uptime INTEGER, fps_min REAL, players INTEGER, gamemode TEXT, hw TEXT, mem TEXT, room TEXT,
             modules TEXT, toggles TEXT, events TEXT, log TEXT)`);
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN platform TEXT').catch(() => {});
+        await dbRun('ALTER TABLE tel_crashes ADD COLUMN sigv INTEGER').catch(() => {});
+        await reanalyze().catch(e => console.error('Crash reanalyze failed:', e.message));
         await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_day ON tel_crashes (day, signature)');
         await purge();
         setInterval(() => purge().catch(e => console.error('Crash purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
         setInterval(() => { const now = Date.now(); for (const [k, v] of hits) { const f = v.filter(t => now - t < 3600000); f.length ? hits.set(k, f) : hits.delete(k); } }, 600000).unref();
+    }
+
+    // Rows saved before the signature learned managed frames get their title and signature rebuilt from the stored log, once
+    async function reanalyze() {
+        for (;;) {
+            const rows = await dbAll("SELECT id, kind, log FROM tel_crashes WHERE sigv IS NULL LIMIT 200");
+            if (!rows.length) return;
+            for (const r of rows) {
+                const { sig, title } = signatureFor(r.kind, analyzeLog(r.log || ''));
+                await dbRun('UPDATE tel_crashes SET signature = ?, title = ?, sigv = 1 WHERE id = ?', [sig, title, r.id]);
+            }
+        }
     }
 
     const purge = () => dbRun('DELETE FROM tel_crashes WHERE day < ?', [daysAgo(RETENTION_DAYS)]);
