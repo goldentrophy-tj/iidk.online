@@ -1770,6 +1770,9 @@ wsServer.on('connection', (socket, request) => {
 
     connectIntervals[ipHash] = Date.now();
 
+    socket.isAlive = true;
+    socket.on('pong', () => { socket.isAlive = true; });
+
     connectedClients.set(ipHash, socket);
     connectedIps.set(clientIp, (connectedIps.get(clientIp) || 0) + 1);
     console.log(`Client connected: ${ipHash} (#${connectedClients.size})`);
@@ -1896,6 +1899,15 @@ wsServer.on('connection', (socket, request) => {
         console.error(`WebSocket error (${ipHash}):`, error.message);
     });
 });
+
+// Pings keep idle sockets open through proxies and clear dead ones so their owners can reconnect
+setInterval(() => {
+    wsServer.clients.forEach(client => {
+        if (client.isAlive === false) return client.terminate();
+        client.isAlive = false;
+        try { client.ping(); } catch { client.terminate(); }
+    });
+}, 25000);
 
 // ---- Auto update / restart ----
 let restartingFlag = false;
