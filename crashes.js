@@ -66,7 +66,10 @@ function analyzeLog(log) {
     const lines = text.split(/\r?\n/, 2000).map(l => l.length > 300 ? l.slice(0, 300) : l);
 
     const frames = [];
+    const managed = [];
     for (const line of lines) {
+        const mono = /\(Mono JIT Code\)\s+(?:\([^)]{1,40}\)\s+)?([A-Za-z_][\w.`]*:[\w.<>$`]+)/.exec(line);
+        if (mono) { if (managed.length < 12) managed.push(mono[1]); continue; }
         // "0x00007FF8... (UnityPlayer) UnityMain" or "at Namespace.Class.Method ()" or "Namespace.Class:Method ()"
         let m = /\(([^)\s]{2,60})\)\s+([A-Za-z_][\w.:<>$`]*)/.exec(line);
         if (m) { frames.push(`${m[1]}!${m[2]}`); continue; }
@@ -74,11 +77,11 @@ function analyzeLog(log) {
         if (m) frames.push(m[1]);
         if (frames.length >= 8) break;
     }
-    const top = frames.slice(0, 6);
+    const top = frames.slice(0, 6).concat(managed.slice(0, 6));
     const reasonLine = lines.find(l => /(exception|access violation|fatal|stack overflow|out of memory|device (lost|removed)|assertion|signal \d+|SIG[A-Z]+)/i.test(l)) || '';
     const reason = safeText(reasonLine.replace(/0x[0-9a-f]+/gi, '').trim(), 100);
 
-    return { marker: marker >= 0, frames: top, reason, text };
+    return { marker: marker >= 0, frames: top, managed, reason, text };
 }
 
 function signatureFor(kind, analysis) {
@@ -86,9 +89,12 @@ function signatureFor(kind, analysis) {
     if (!analysis.frames.length && !analysis.reason)
         return { sig: kind === 'crash' ? 'crash-nostack' : 'unclean-exit', title: kind === 'crash' ? 'Crash, no stack found' : 'Unclean exit (no crash marker)' };
 
-    const basis = [analysis.reason.replace(/\d+/g, '#'), ...analysis.frames.slice(0, 4).map(f => f.replace(/\d{3,}/g, '#'))].join('|');
+    const basis = [analysis.reason.replace(/\d+/g, '#'), ...analysis.frames.slice(0, 4).map(f => f.replace(/\d{3,}/g, '#')), ...analysis.managed.slice(0, 4)].join('|');
     const sig = crypto.createHash('sha1').update(basis).digest('hex').slice(0, 10);
-    return { sig, title: safeText(`${analysis.reason || 'Crash'}${analysis.frames[0] ? ' @ ' + analysis.frames[0] : ''}`, 140) };
+    const short = f => f.split('.').slice(-1)[0];
+    const m = analysis.managed;
+    const chain = m.length ? ' | ' + short(m[0]) + (m.length > 1 ? ' <- ' + short(m[m.length - 1]) : '') : '';
+    return { sig, title: safeText(`${analysis.reason || 'Crash'}${analysis.frames[0] ? ' @ ' + analysis.frames[0] : ''}${chain}`, 200) };
 }
 
 // ---- Cause scoring: menu vs other players vs external (driver, VR runtime, memory, user) ----

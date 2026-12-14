@@ -219,7 +219,7 @@
     const total = d.total;
 
     const patternCard = p => h('div', { class: 'pattern' },
-      h('h3', {}, causePill(p.cause), p.title || p.signature, h('span', { class: 'mono', style: 'color:var(--dim)' }, p.signature)),
+      h('h3', {}, causePill(p.cause), p.kind === 'crash' ? kindTag(p.kind) : null, p.title || p.signature, h('span', { class: 'mono', style: 'color:var(--dim)' }, p.signature)),
       h('div', { class: 'meta' }, `${p.count} reports from ${p.installs} installs - ${p.causeShare}% point to ${p.cause} - median uptime ${dur(p.medianUptime)} - avg ${p.avgPlayers} players - ${p.first.slice(0, 10)} to ${p.last.slice(0, 10)}`),
       h('div', { class: 'split' }, ['menu', 'others', 'external', 'unknown'].map(k => p.causes[k] ? h('div', { style: `width:${pct(p.causes[k], p.count)}%;background:${COLORS[k]}`, title: `${k}: ${p.causes[k]}` }) : null)),
       p.suspectModules.length ? h('div', {}, h('div', { class: 'label' }, 'Modules on far more often than normal (rate in these crashes, lift vs everyone)'),
