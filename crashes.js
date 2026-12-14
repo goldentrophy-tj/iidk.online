@@ -72,10 +72,9 @@ function analyzeLog(log) {
         if (mono) { if (managed.length < 12) managed.push(mono[1]); continue; }
         // "0x00007FF8... (UnityPlayer) UnityMain" or "at Namespace.Class.Method ()" or "Namespace.Class:Method ()"
         let m = /\(([^)\s]{2,60})\)\s+([A-Za-z_][\w.:<>$`]*)/.exec(line);
-        if (m) { frames.push(`${m[1]}!${m[2]}`); continue; }
+        if (m) { if (frames.length < 8) frames.push(`${m[1]}!${m[2]}`); continue; }
         m = /^\s*(?:at\s+)?([A-Za-z_][\w.]*[:.][A-Za-z_<][\w.<>$`]*)\s*\(/.exec(line);
-        if (m) frames.push(m[1]);
-        if (frames.length >= 8) break;
+        if (m && frames.length < 8) frames.push(m[1]);
     }
     const top = frames.slice(0, 6).concat(managed.slice(0, 6));
     const reasonLine = lines.find(l => !/SymGetSym|SymType|function-name/i.test(l) && /(exception|access violation|fatal|stack overflow|out of memory|device (lost|removed)|assertion|signal \d+|SIG[A-Z]+)/i.test(l)) || '';
@@ -166,11 +165,11 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
     // Rows saved before the signature learned managed frames get their title and signature rebuilt from the stored log, once
     async function reanalyze() {
         for (;;) {
-            const rows = await dbAll("SELECT id, kind, log FROM tel_crashes WHERE sigv IS NULL LIMIT 200");
+            const rows = await dbAll("SELECT id, kind, log FROM tel_crashes WHERE sigv IS NULL OR sigv < 2 LIMIT 200");
             if (!rows.length) return;
             for (const r of rows) {
                 const { sig, title } = signatureFor(r.kind, analyzeLog(r.log || ''));
-                await dbRun('UPDATE tel_crashes SET signature = ?, title = ?, sigv = 1 WHERE id = ?', [sig, title, r.id]);
+                await dbRun('UPDATE tel_crashes SET signature = ?, title = ?, sigv = 2 WHERE id = ?', [sig, title, r.id]);
             }
         }
     }
