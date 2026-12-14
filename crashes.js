@@ -156,7 +156,7 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
             modules TEXT, toggles TEXT, events TEXT, log TEXT)`);
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN platform TEXT').catch(() => {});
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN sigv INTEGER').catch(() => {});
-        await reanalyze().catch(e => console.error('Crash reanalyze failed:', e.message));
+        reanalyze().catch(e => console.error('Crash reanalyze failed:', e.message));
         await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_day ON tel_crashes (day, signature)');
         await purge();
         setInterval(() => purge().catch(e => console.error('Crash purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
