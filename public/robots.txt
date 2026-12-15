@@ -2,6 +2,10 @@ User-agent: *
 Allow: /$
 Allow: /sitemap.xml
 Allow: /robots.txt
+Allow: /llms.txt
+Allow: /llms.md
+Allow: /ai.md
+Allow: /ai.txt
 Allow: /features
 Allow: /features/
 Allow: /docs/

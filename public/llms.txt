@@ -1,0 +1,40 @@
+# ii's Stupid Menu ²
+
+> A free, open source mod menu for Gorilla Tag (the VR game by Another Axiom) with over 2000 mods. Free software under the GNU General Public License, version 3 or later. Made by Goldentrophy Software. Not affiliated with, endorsed or sponsored by Gorilla Tag or Another Axiom LLC.
+
+## What it is
+
+- A mod menu opened in game, with mods grouped into categories such as movement, visual, safety, sound, fun and settings.
+- Works on PC and in VR.
+- Themeable, searchable and rearrangeable menu.
+- Includes safety mods such as Anti Crash, Anti Kick and Anti Report.
+- Has a plugin API so developers can write their own plugins.
+- Using mods can go against the game's rules and is at the user's own risk.
+
+## Install
+
+- Windows: download the installer from https://iidk.online/win and run it.
+- Linux: `curl -fsSL https://iidk.online/lx | bash`
+- PowerShell: `irm https://iidk.online/ps | iex`
+- Alternative: Monke Mod Manager.
+- Antivirus tools may flag the download because mod menus change a running game. See https://iidk.online/malicious for why, and how to check the files.
+
+## Pages
+
+- [Home and installation](https://iidk.online/): overview, install steps, mirrors and FAQ.
+- [Features](https://iidk.online/features): the full list of mods by category.
+- [Plugin API docs](https://iidk.online/docs/): quick start, categories, publishing and troubleshooting for plugin developers.
+- [Privacy Policy](https://iidk.online/policy/): what the backend collects and how it is used.
+- [Is it malicious?](https://iidk.online/malicious): why antiviruses flag it and how to verify it.
+
+## Privacy summary
+
+- Friend system: a keyed hash of the IP address, the Gorilla Tag user ID and display name. Room codes are kept in memory only and messages are relayed, not stored.
+- Polls store an IP hash and the vote. Text to speech is not stored.
+- Anonymous usage statistics and crash reports use a random install ID not linked to an account, IP address or name, and never include chat, voice or file content. They can be turned off with Disable Usage Telemetry in the menu settings.
+- Full details: https://iidk.online/policy/
+
+## Source and mirrors
+
+- Source code: https://tianjo.cc/goldentrophy/iis.Stupid.Menu
+- Official domains: iidk.online (primary), iidk.space and iidk.gay (fallback mirrors serving the same site).

@@ -76,7 +76,7 @@ function candidates(rawUrl) {
     const segments = pathname.split('/').filter(Boolean);
     if (segments.some(s => s.startsWith('.'))) return null;
 
-    const rel = segments.join('/');
+    const rel = ['llms.md', 'ai.md', 'ai.txt'].includes(segments.join('/')) ? 'llms.txt' : segments.join('/');
     if (rel === '' || rel === 'page') return ['index.html', 'page/index.html'];
     if (pathname.endsWith('/')) return [`${rel}/index.html`];
     return [rel, `${rel}/index.html`];
