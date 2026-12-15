@@ -139,9 +139,9 @@
                   <p class="font-bold">Official mirrors</p>
                   <p class="pt-1">All of these domains serve this same site, run by the same project:</p>
                   <ul class="pt-1 list-disc pl-5">
-                    <li><b class="text-orange-400">iidk.online</b>: the primary domain.</li>
-                    <li><b class="text-orange-400">iidk.space</b>: the official fallback mirror. It is <b>not</b> a typosquat or a copycat. The menu switches to it automatically if your ISP blocks the primary.</li>
-                    <li><b class="text-orange-400">iidk.gay</b>: another official fallback mirror, used the same way.</li>
+                    <li><a href="https://iidk.online" class="text-orange-400"><b>iidk.online</b></a>: the primary domain.</li>
+                    <li><a href="https://iidk.space" class="text-orange-400"><b>iidk.space</b></a>: the official fallback mirror. It is <b>not</b> a typosquat or a copycat. The menu switches to it automatically if your ISP blocks the primary.</li>
+                    <li><a href="https://iidk.gay" class="text-orange-400"><b>iidk.gay</b></a>: another official fallback mirror, used the same way.</li>
                   </ul>
                 </div>
                       <div class="pt-16" id="download"><a id="installation"></a></div>
@@ -594,6 +594,7 @@
     var mirror = (location.hostname.match(/iidk\.(space|gay)$/) || [])[0];
     if (!mirror) return;
     document.querySelectorAll('a[href^="https://iidk.online"], a[href^="http://iidk.online"]').forEach(function (a) {
+      if (a.closest('#mirrors-panel')) return;
       a.href = a.href.replace(/iidk\.online/g, mirror);
     });
     document.querySelectorAll('code').forEach(function (code) {
