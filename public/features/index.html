@@ -62,6 +62,7 @@ html { scroll-behavior: smooth; }
 </script>
 </head>
 <body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
+<script src="/pride.js"></script>
     <div id="particles-js"></div>
 
     <div>
@@ -305,9 +306,10 @@ html { scroll-behavior: smooth; }
   });
   // On the iidk.space mirror, keep absolute iidk.online links on iidk.space
   (function () {
-    if (!location.hostname.endsWith('iidk.space')) return;
+    var mirror = (location.hostname.match(/iidk\.(space|gay)$/) || [])[0];
+    if (!mirror) return;
     document.querySelectorAll('a[href^="https://iidk.online"], a[href^="http://iidk.online"]').forEach(function (a) {
-      a.href = a.href.replace(/iidk\.online/g, 'iidk.space');
+      a.href = a.href.replace(/iidk\.online/g, mirror);
     });
   })();
 </script>

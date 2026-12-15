@@ -90,6 +90,7 @@
 </script>
 </head>
 <body class="bg-gradient-to-b from-gray-700 to-gray-900" style="font-family: Rubik, sans-serif;">
+<script src="/pride.js"></script>
     <div id="particles-js"></div>
 
     <div>
@@ -136,10 +137,11 @@
             </div>
                 <div id="mirrors-panel" hidden class="mx-auto mt-3 max-w-xl bg-gray-800 p-3 rounded-sm drop-shadow text-left text-sm text-white">
                   <p class="font-bold">Official mirrors</p>
-                  <p class="pt-1">Both domains serve this same site, run by the same project:</p>
+                  <p class="pt-1">All of these domains serve this same site, run by the same project:</p>
                   <ul class="pt-1 list-disc pl-5">
                     <li><b class="text-orange-400">iidk.online</b>: the primary domain.</li>
                     <li><b class="text-orange-400">iidk.space</b>: the official fallback mirror. It is <b>not</b> a typosquat or a copycat. The menu switches to it automatically if your ISP blocks the primary.</li>
+                    <li><b class="text-orange-400">iidk.gay</b>: another official fallback mirror, used the same way.</li>
                   </ul>
                 </div>
                       <div class="pt-16" id="download"><a id="installation"></a></div>
@@ -589,12 +591,13 @@
   // On the iidk.space mirror, keep download links and copyable commands on iidk.space so a
   // visitor whose ISP blocks iidk.online is never sent back to it
   (function () {
-    if (!location.hostname.endsWith('iidk.space')) return;
+    var mirror = (location.hostname.match(/iidk\.(space|gay)$/) || [])[0];
+    if (!mirror) return;
     document.querySelectorAll('a[href^="https://iidk.online"], a[href^="http://iidk.online"]').forEach(function (a) {
-      a.href = a.href.replace(/iidk\.online/g, 'iidk.space');
+      a.href = a.href.replace(/iidk\.online/g, mirror);
     });
     document.querySelectorAll('code').forEach(function (code) {
-      code.textContent = code.textContent.replace(/iidk\.online/g, 'iidk.space');
+      code.textContent = code.textContent.replace(/iidk\.online/g, mirror);
     });
   })();
 </script>

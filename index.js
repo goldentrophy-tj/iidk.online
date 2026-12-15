@@ -1128,7 +1128,7 @@ function requestHost(request) {
 }
 
 function reachedViaMirror(request) {
-    return requestHost(request).endsWith('iidk.space');
+    return /(^|\.)iidk\.(space|gay)$/.test(requestHost(request));
 }
 
 // ---- Installer proxy: fetched live from the menu repo, cached on disk ----
@@ -1304,8 +1304,9 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(record ? JSON.stringify(record) : "{}");
         } else if (request.method === 'GET' && request.url === '/serverdata') {
             await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
-            // Served through the iidk.space mirror, so point the client at iidk.space instead of iidk.online
-            const body = reachedViaMirror(request) ? serverData.replace(/iidk\.online/g, 'iidk.space') : serverData;
+            // Served through a mirror, so point the client at that mirror instead of iidk.online
+            const mirror = (requestHost(request).match(/(^|\.)(iidk\.(?:space|gay))$/) || [])[2];
+            const body = mirror ? serverData.replace(/iidk\.online/g, mirror) : serverData;
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
         } else if (request.method === 'GET' && request.url === '/banappeals') {
             response.writeHead(302, { 'Location': 'https://discord.gg/8j2JhSHsJD' }).end();
