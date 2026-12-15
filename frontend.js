@@ -22,6 +22,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const root = fs.realpathSync(path.join(__dirname, 'public'));
 
@@ -103,12 +104,22 @@ async function resolveFile(rawUrl) {
 // Serves a static file for GET/HEAD. Returns true if the request was handled.
 async function serveStatic(request, response) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+    const host = String(request.headers.host || '');
+    if (/^www\./i.test(host) && /^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
+        response.writeHead(301, { ...securityHeaders, Location: 'https://' + host.slice(4) + request.url, 'Content-Length': 0 });
+        response.end();
+        return true;
+    }
     const file = await resolveFile(request.url);
     if (!file) return false;
     const extra = downloadExtensions.has(path.extname(file.real).toLowerCase()) ? { 'Content-Disposition': `attachment; filename="${path.basename(file.real)}"` } : {};
-    response.writeHead(200, { ...securityHeaders, ...extra, 'Content-Type': file.type, 'Content-Length': file.size, 'Cache-Control': 'public, max-age=300' });
+    const gzip = /^(text\/|application\/xml)/.test(file.type) && /\bgzip\b/.test(String(request.headers['accept-encoding'] || ''));
+    const headers = { ...securityHeaders, ...extra, 'Content-Type': file.type, 'Cache-Control': 'public, max-age=300', Vary: 'Accept-Encoding' };
+    if (gzip) headers['Content-Encoding'] = 'gzip'; else headers['Content-Length'] = file.size;
+    response.writeHead(200, headers);
     if (request.method === 'HEAD') { await file.handle.close().catch(() => {}); response.end(); return true; }
-    file.handle.createReadStream().on('error', () => response.destroy()).pipe(response);
+    const stream = file.handle.createReadStream().on('error', () => response.destroy());
+    if (gzip) stream.pipe(zlib.createGzip()).pipe(response); else stream.pipe(response);
     return true;
 }
 

@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /$
+Allow: /sitemap.xml
+Allow: /robots.txt
 Allow: /features
 Allow: /features/
 Allow: /docs/
