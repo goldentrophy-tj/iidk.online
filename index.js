@@ -1739,6 +1739,10 @@ server.requestTimeout = 120000;
 // Messages are small JSON, and preferences or macros are the biggest thing friends send each other
 const wsServer = new ws.Server({ server: server, maxPayload: 256 * 1024 });
 const MAX_SOCKETS = 20000;
+// One network (an IPv4 address, or an IPv6 /64) may hold only so many sockets at once, keyed like the HTTP limiter so
+// rotating X-IIS-Key cannot mint unlimited concurrent connections from one address. Raise if large shared exits are blocked.
+const MAX_SOCKETS_PER_IP = 16;
+const socketsPerKey = new Map();
 const socketIntervals = {};
 let connectedClients = new Map();
 // Addresses with an open socket. /vote and /tts carry no friend key, so they are matched by address
@@ -1759,6 +1763,12 @@ wsServer.on('connection', (socket, request) => {
         return;
     }
 
+    const ipKey = limiterKey(clientIp);
+    if ((socketsPerKey.get(ipKey) || 0) >= MAX_SOCKETS_PER_IP) {
+        socket.close(1008, "Too many connections from your network");
+        return;
+    }
+
     if (connectIntervals[ipHash] && Date.now() - connectIntervals[ipHash] < 10000) {
         socket.close(1008, "Please wait before reconnecting to the WebSocket");
         return;
@@ -1776,6 +1786,7 @@ wsServer.on('connection', (socket, request) => {
 
     connectedClients.set(ipHash, socket);
     connectedIps.set(clientIp, (connectedIps.get(clientIp) || 0) + 1);
+    socketsPerKey.set(ipKey, (socketsPerKey.get(ipKey) || 0) + 1);
     console.log(`Client connected: ${ipHash} (#${connectedClients.size})`);
 
     socket.on('message', async message => {
@@ -1893,6 +1904,8 @@ wsServer.on('connection', (socket, request) => {
         presence.delete(ipHash);
         const open = (connectedIps.get(clientIp) || 1) - 1;
         if (open > 0) connectedIps.set(clientIp, open); else connectedIps.delete(clientIp);
+        const openKey = (socketsPerKey.get(ipKey) || 1) - 1;
+        if (openKey > 0) socketsPerKey.set(ipKey, openKey); else socketsPerKey.delete(ipKey);
         console.log(`Client disconnected: ${ipHash}`);
     });
 
