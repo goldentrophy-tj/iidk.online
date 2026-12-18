@@ -181,7 +181,7 @@
         card('Most used modules', barList(d.modules.top.slice(0, 20), { valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
         card('Feature adoption (share of users)', barList(adoption, { color: '#4cd964', valueFmt: v => v + '%', max: 100 }), 'wide'),
         card('Most popular themes (share of users)', themeRows.length ? barList(themeRows, { color: '#b07cff', valueFmt: v => v + '%', max: 100 }) : empty(), 'wide'),
-        card('Least used modules (used at least once)', barList(d.modules.least, { color: '#8a8f9c', valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
+        card('Least used modules (used more than once)', barList(d.modules.least, { color: '#8a8f9c', valueFmt: v => fmt(v) + ' toggles' }), 'wide'),
         card('FPS by menu state (share of time)', perfRows.every(r => !r.low && !r.mid && !r.high) ? empty() :
           stackedBars(perfRows.map(r => { const t = r.low + r.mid + r.high || 1; return { label: r.label, '<30': pct(r.low, t), '30-60': pct(r.mid, t), '>60': pct(r.high, t) }; }),
             ['<30', '30-60', '>60'], { '<30': '#ff5a5f', '30-60': '#ffc247', '>60': '#4cd964' })),
