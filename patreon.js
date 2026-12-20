@@ -10,6 +10,7 @@ const ROOM_TTL_MS = 10 * 60 * 1000;
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 const RENEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ROOMS = 200;
+const ROOM_PRESS_COOLDOWN_MS = 5000; // per identity, same as the bot's Get Room Info button
 
 module.exports = function createPatreon({ presence, connectedClients, readServerData, addPatron, readRequestBody, getSecretKey }) {
     const clientId = process.env.DISCORD_CLIENT_ID || '1436519874368114850';
@@ -21,7 +22,8 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
     const pending = new Map(); // state -> { ipHash, userid, at }
     const lastLogin = new Map(); // ipHash -> time
     const failures = new Map(); // ipHash -> { reason, at }
-    let rooms = []; // { id, at, audience: Set<string> | null, ...fields the menu shows }
+    const roomPresses = new Map(); // ipHash -> last time the room code was asked for
+    let rooms = []; // { id, at, audience, room, who, ...fields the menu shows }
     let links = null; // discordId -> { keyHash, userId }
 
     async function loadLinks() {
@@ -39,6 +41,19 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
         const res = await fetch(`${botUrl}/tier?user_id=${encodeURIComponent(discordId)}`, { headers: { 'X-Api-Key': botKey }, signal: AbortSignal.timeout(8000) });
         if (!res.ok) throw new Error(`bot answered ${res.status}`);
         return (await res.json()).tier || null;
+    }
+
+    // Every room code handed out is logged by the bot, the same as a Get Room Info press on Discord.
+    async function logRoomPress(discordId, room, who, aired) {
+        if (!botKey) return;
+        try {
+            await fetch(`${botUrl}/roompress`, {
+                method: 'POST',
+                headers: { 'X-Api-Key': botKey, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ discord_id: discordId, room_id: room.id, who, found: !!aired }),
+                signal: AbortSignal.timeout(8000)
+            });
+        } catch (error) { console.error('Room press log failed:', error.message); }
     }
 
     function json(response, status, body) {
@@ -149,12 +164,35 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
     }
 
     const visible = (room, discordId) => !room.audience || room.audience.has(discordId);
-    const wire = room => { const { audience, at, ...rest } = room; return { ...rest, age: Date.now() - at }; };
+    // The room code is never sent down: the menu has to ask for it one press at a time, like the bot's button.
+    const wire = room => { const { audience, at, room: code, ...rest } = room; return { ...rest, age: Date.now() - at }; };
 
     async function myRooms(request, response, ipHash) {
         const current = await currentLink(ipHash);
         if (!current) return json(response, 403, { error: 'Not linked.' });
         json(response, 200, { rooms: live().filter(r => visible(r, current.discordId)).map(wire), ttl: ROOM_TTL_MS });
+    }
+
+    // One room code per press, with a cooldown, and every hand-out is logged. Without this the tracker was a free
+    // room lookup: the code came down with the list and never touched the bot.
+    async function roomInfo(request, response, ipHash) {
+        const current = await currentLink(ipHash);
+        if (!current) return json(response, 403, { error: 'Not linked.' });
+
+        const wait = ROOM_PRESS_COOLDOWN_MS - (Date.now() - (roomPresses.get(ipHash) || 0));
+        if (wait > 0) return json(response, 429, { error: 'Slow down!', retry: Math.ceil(wait / 1000) });
+
+        const data = await readRequestBody(request, 1024);
+        const id = typeof data.id === 'string' ? data.id.slice(0, 32) : '';
+        const found = id ? live().find(r => r.id === id) : null;
+        if (!found || !visible(found, current.discordId)) return json(response, 404, { error: 'That room is no longer listed.' });
+
+        roomPresses.set(ipHash, Date.now());
+        await logRoomPress(current.discordId, found, found.who, !!found.room);
+        json(response, 200, {
+            who: found.who, room: found.room, mode: found.mode, gameMode: found.gameMode,
+            private: found.private, players: found.players, expires: Math.max(0, ROOM_TTL_MS - (Date.now() - found.at))
+        });
     }
 
     const text = (v, n) => typeof v === 'string' ? v.replace(/\p{Cc}/gu, '').slice(0, n) : null;
@@ -171,11 +209,8 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
             at: now,
             audience,
             kind: data.kind === 'track' ? 'track' : 'important',
-            title: text(r.title, 80),
+            who: text(r.who, 48) || 'Unknown',
             room: text(r.room, 12),
-            name: text(r.name, 32),
-            platform: text(r.platform, 16),
-            color: text(r.color, 32),
             mode: text(r.mode, 32),
             gameMode: text(r.gameMode, 32),
             private: r.private === true,
@@ -204,6 +239,7 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
         else if (request.method === 'POST' && path === '/patreon/login') await startLogin(request, response, ipHash);
         else if (request.method === 'GET' && path === '/patreon/callback') await callback(request, response);
         else if (request.method === 'GET' && path === '/patreon/rooms') await myRooms(request, response, ipHash);
+        else if (request.method === 'POST' && path === '/patreon/roominfo') await roomInfo(request, response, ipHash);
         else if (request.method === 'POST' && path === '/patreonrooms') await pushRooms(request, response);
         else return false;
         return true;
