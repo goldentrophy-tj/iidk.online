@@ -11,6 +11,10 @@ const LOGIN_TTL_MS = 10 * 60 * 1000;
 const RENEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ROOMS = 200;
 const ROOM_PRESS_COOLDOWN_MS = 5000; // per identity, same as the bot's Get Room Info button
+const TRACKER_PRESS_COOLDOWN_MS = 4000;
+const TRACKER_ROOMS_COOLDOWN_MS = 15000;
+const TRACKER_ACTIONS = new Set(['cosmetic', 'nick', 'id', 'db', 'room', 'rooms', 'track', 'untrack', 'tracks']);
+const TRACKER_KING_ACTIONS = new Set(['track', 'untrack', 'tracks']);
 // Tiers that unlock the player tracker. The other tiers only get the in-game indicator, so the menu shows no tracker
 // for them. Names match the bot's role names exactly.
 const TRACKER_TIERS = new Set(['The King', 'Developer - PC', 'Developer - Quest', 'Contributor', 'The Cooler Supporter']);
@@ -26,6 +30,7 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
     const lastLogin = new Map(); // ipHash -> time
     const failures = new Map(); // ipHash -> { reason, at }
     const roomPresses = new Map(); // ipHash -> last time the room code was asked for
+    const trackerPresses = new Map(); // ipHash -> last time a tracker command was sent to the bot
     let rooms = []; // { id, at, audience, room, who, ...fields the menu shows }
     let links = null; // discordId -> { keyHash, userId }
 
@@ -215,6 +220,56 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
         });
     }
 
+    // One /tracker command per press, with a cooldown, and every lookup is logged by the bot. The site checks the
+    // OAuth-linked tier (The King for personal tracks); the bot does the lookup and its own per-user cooldown.
+    async function trackerQuery(request, response, ipHash) {
+        const current = await currentLink(ipHash);
+        if (!current) return json(response, 403, { error: 'Not linked.' });
+        if (!TRACKER_TIERS.has(current.entry.tier)) return json(response, 403, { error: 'The player tracker needs The Cooler Supporter tier or higher.' });
+
+        let data;
+        try { data = await readRequestBody(request, 1024); } catch { return json(response, 400, { error: 'Invalid request.' }); }
+        const action = data && typeof data.action === 'string' ? data.action : '';
+        if (!TRACKER_ACTIONS.has(action)) return json(response, 400, { error: 'Unknown tracker command.' });
+        const q = data && typeof data.q === 'string' ? data.q.slice(0, 64) : null;
+        if (TRACKER_KING_ACTIONS.has(action) && current.entry.tier !== 'The King')
+            return json(response, 403, { error: 'This tracker command needs The King tier.' });
+
+        const cooldown = action === 'rooms' ? TRACKER_ROOMS_COOLDOWN_MS : TRACKER_PRESS_COOLDOWN_MS;
+        const wait = cooldown - (Date.now() - (trackerPresses.get(ipHash) || 0));
+        if (wait > 0) return json(response, 429, { error: 'Slow down!', retry: Math.ceil(wait / 1000) });
+
+        if (!botKey) return json(response, 503, { error: 'The tracker is not available.' });
+        trackerPresses.set(ipHash, Date.now());
+
+        let res;
+        try {
+            res = await fetch(`${botUrl}/tracker`, {
+                method: 'POST',
+                headers: { 'X-Api-Key': botKey, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, discord_id: current.discordId, q }),
+                signal: AbortSignal.timeout(15000)
+            });
+        } catch (error) {
+            console.error('Tracker query failed:', error.message);
+            return json(response, 502, { error: 'Could not reach the tracker. Try again.' });
+        }
+        if (!res.ok) return json(response, 502, { error: 'Could not reach the tracker. Try again.' });
+        let reply;
+        try { reply = await res.json(); } catch { return json(response, 502, { error: 'Could not reach the tracker. Try again.' }); }
+        json(response, 200, reply);
+
+        if (reply && reply.error) return;
+        const found = !!(reply && typeof reply.text === 'string' && reply.text.trim()
+            && !/^(No users seen|No rooms joined|User not seen|You are not tracking)/.test(reply.text));
+        fetch(`${botUrl}/trackerlog`, {
+            method: 'POST',
+            headers: { 'X-Api-Key': botKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ discord_id: current.discordId, action, q, found }),
+            signal: AbortSignal.timeout(8000)
+        }).catch(() => {});
+    }
+
     const text = (v, n) => typeof v === 'string' ? v.replace(/\p{Cc}/gu, '').slice(0, n) : null;
 
     // Bot push. audience is a list of Discord IDs (strings), or omitted for every linked patron.
@@ -260,6 +315,7 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
         else if (request.method === 'GET' && path === '/patreon/callback') await callback(request, response);
         else if (request.method === 'GET' && path === '/patreon/rooms') await myRooms(request, response, ipHash);
         else if (request.method === 'POST' && path === '/patreon/roominfo') await roomInfo(request, response, ipHash);
+        else if (request.method === 'POST' && path === '/patreon/tracker') await trackerQuery(request, response, ipHash);
         else if (request.method === 'POST' && path === '/patreonrooms') await pushRooms(request, response);
         else return false;
         return true;
