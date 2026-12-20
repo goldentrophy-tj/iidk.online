@@ -11,8 +11,11 @@ const LOGIN_TTL_MS = 10 * 60 * 1000;
 const RENEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ROOMS = 200;
 const ROOM_PRESS_COOLDOWN_MS = 5000; // per identity, same as the bot's Get Room Info button
+// Tiers that unlock the player tracker. The other tiers only get the in-game indicator, so the menu shows no tracker
+// for them. Names match the bot's role names exactly.
+const TRACKER_TIERS = new Set(['The King', 'Developer - PC', 'Developer - Quest', 'Contributor', 'The Cooler Supporter']);
 
-module.exports = function createPatreon({ presence, connectedClients, readServerData, addPatron, readRequestBody, getSecretKey }) {
+module.exports = function createPatreon({ connectedClients, readServerData, addPatron, readRequestBody, getSecretKey }) {
     const clientId = process.env.DISCORD_CLIENT_ID || '1436519874368114850';
     const clientSecret = process.env.DISCORD_CLIENT_SECRET || '';
     const redirectUri = process.env.PATREON_REDIRECT || 'https://iidk.online/patreon/callback';
@@ -94,6 +97,7 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
         const waiting = [...pending.values()].some(p => p.ipHash === ipHash && Date.now() - p.at < LOGIN_TTL_MS);
         json(response, 200, {
             linked: !!current,
+            tracker: !!current && TRACKER_TIERS.has(current.entry.tier),
             tier: current ? current.entry.tier : null,
             expires: current ? current.entry.expires : null,
             login: waiting ? 'waiting' : failure && Date.now() - failure.at < LOGIN_TTL_MS ? failure.reason : null
@@ -104,16 +108,16 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
         if (!clientSecret) return json(response, 503, { error: 'Patreon login is not configured.' });
         if (Date.now() - (lastLogin.get(ipHash) || 0) < 5000) return json(response, 429, { error: 'Slow down.' });
         lastLogin.set(ipHash, Date.now());
-        const userid = presence.get(ipHash)?.userid;
-        if (!userid) return json(response, 409, { error: 'Not connected yet. Try again in a few seconds.' });
         for (const [state, p] of pending) if (p.ipHash === ipHash || Date.now() - p.at > LOGIN_TTL_MS) pending.delete(state);
         failures.delete(ipHash);
         const state = crypto.randomBytes(24).toString('hex');
-        pending.set(state, { ipHash, userid, at: Date.now() });
+        pending.set(state, { ipHash, at: Date.now() });
         const url = 'https://discord.com/oauth2/authorize?' + new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'identify', redirect_uri: redirectUri, state });
         json(response, 200, { url });
     }
 
+    // The PlayFab ID this install says it is. Only trusted once the OAuth account it is attached to has proved the ID
+    // through /link: an unlinked or unknown ID links nothing.
     async function callback(request, response) {
         const query = new URL(request.url, 'http://localhost').searchParams;
         const attempt = pending.get(query.get('state'));
@@ -139,14 +143,27 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
             const tier = await botTier(user.id);
             if (!tier) { fail('no_role'); return page(response, 403, 'No Patreon role found on your Discord account. Subscribe and link Patreon to Discord, then try again.'); }
 
+            // /link is what ties a PlayFab ID to this Discord account, so it has to exist before a login can mean
+            // anything. The ID comes from that stored entry, never from the request, so a login cannot claim someone
+            // else's tracked ID.
+            const patrons = (await readServerData()).patreon;
+            // Older entries hold the Discord ID as a number, which JS rounds, so match both forms.
+            const entry = (Array.isArray(patrons) ? patrons : [])
+                .find(p => String(p['discord-id']) === user.id || (typeof p['discord-id'] === 'number' && p['discord-id'] === Number(user.id)));
+            const userId = text(entry && entry['user-id'], 20);
+            if (!userId) {
+                fail('not_linked');
+                return page(response, 403, 'This Discord account is not linked yet. Run /link in the Discord server with your user ID first, then log in here.');
+            }
+
             const icon = user.avatar
                 ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${user.avatar.startsWith('a_') ? 'gif' : 'png'}`
                 : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
-            if (!await addPatron(attempt.userid, user.id, tier, icon)) throw new Error('could not save the patron');
+            if (!await addPatron(userId, user.id, tier, icon)) throw new Error('could not save the patron');
 
             const all = await loadLinks();
             for (const id of Object.keys(all)) if (all[id].keyHash === attempt.ipHash) delete all[id];
-            all[user.id] = { keyHash: attempt.ipHash, userId: attempt.userid };
+            all[user.id] = { keyHash: attempt.ipHash, userId };
             await saveLinks();
             failures.delete(attempt.ipHash);
             page(response, 200, `Linked as ${tier}. You can close this tab and go back to the game.`);
@@ -170,6 +187,7 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
     async function myRooms(request, response, ipHash) {
         const current = await currentLink(ipHash);
         if (!current) return json(response, 403, { error: 'Not linked.' });
+        if (!TRACKER_TIERS.has(current.entry.tier)) return json(response, 403, { error: 'The player tracker needs The Cooler Supporter tier or higher.' });
         json(response, 200, { rooms: live().filter(r => visible(r, current.discordId)).map(wire), ttl: ROOM_TTL_MS });
     }
 
@@ -178,6 +196,7 @@ module.exports = function createPatreon({ presence, connectedClients, readServer
     async function roomInfo(request, response, ipHash) {
         const current = await currentLink(ipHash);
         if (!current) return json(response, 403, { error: 'Not linked.' });
+        if (!TRACKER_TIERS.has(current.entry.tier)) return json(response, 403, { error: 'The player tracker needs The Cooler Supporter tier or higher.' });
 
         const wait = ROOM_PRESS_COOLDOWN_MS - (Date.now() - (roomPresses.get(ipHash) || 0));
         if (wait > 0) return json(response, 429, { error: 'Slow down!', retry: Math.ceil(wait / 1000) });

@@ -1762,7 +1762,6 @@ function checkOnline(ipHash) {
 }
 
 const patreon = require('./patreon')({
-    presence,
     connectedClients,
     readServerData,
     addPatron,
