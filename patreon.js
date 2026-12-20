@@ -69,16 +69,17 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
             .end(`<!doctype html><meta charset="utf-8"><title>ii's Stupid Menu</title><body style="font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:20vh"><h2>${safe}</h2>`);
     }
 
-    // The link for this install, and the patron entry it points at, or null.
-    const entryFor = (patrons, discordId, link) =>
-        Array.isArray(patrons) ? patrons.find(p => (String(p['discord-id']) === discordId || p['discord-id'] === Number(discordId)) && p['user-id'] === link.userId) : undefined;
+    // The patron entry this Discord account owns. The PlayFab ID is deliberately not part of the match: it is only ever
+    // asserted by the client, so it must never decide who gets the tracker. The Discord ID comes from OAuth.
+    const entryFor = (patrons, discordId) =>
+        Array.isArray(patrons) ? patrons.find(p => String(p['discord-id']) === discordId || (typeof p['discord-id'] === 'number' && p['discord-id'] === Number(discordId))) : undefined;
 
     async function currentLink(ipHash) {
         const all = await loadLinks();
         const found = Object.entries(all).find(([, l]) => l.keyHash === ipHash);
         if (!found) return null;
         const [discordId, link] = found;
-        const entry = entryFor((await readServerData()).patreon, discordId, link);
+        const entry = entryFor((await readServerData()).patreon, discordId);
         return entry ? { discordId, link, entry } : null;
     }
 
@@ -244,7 +245,7 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
         for (const [discordId, link] of Object.entries(all)) {
             const mine = fresh.filter(r => visible(r, discordId));
             const socket = connectedClients.get(link.keyHash);
-            if (!mine.length || !socket || socket.readyState !== 1 || !entryFor(patrons, discordId, link)) continue;
+            if (!mine.length || !socket || socket.readyState !== 1 || !entryFor(patrons, discordId)) continue;
             socket.send(JSON.stringify({ command: 'patreonroom', from: 'Server', rooms: mine.map(wire), ttl: ROOM_TTL_MS }));
             delivered++;
         }
