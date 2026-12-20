@@ -405,7 +405,11 @@ const friendChangeTimes = {};
 const bannedIps = {};
 const activeRooms = {};
 
+// Older entries hold the ID as a JSON number, which JS rounds, so they only match through the same rounding
+const sameDiscord = (stored, id) => String(stored) === id || (typeof stored === 'number' && stored === Number(id));
+
 async function addPatron(userId, discordId, name, icon) {
+    discordId = String(discordId);
     try {
         const serverDataContents = await readServerData();
         if (!Array.isArray(serverDataContents.patreon)) return false;
@@ -421,7 +425,7 @@ async function addPatron(userId, discordId, name, icon) {
         };
 
         const index = serverDataContents.patreon.findIndex(
-            p => p["discord-id"] === discordId
+            p => sameDiscord(p["discord-id"], discordId)
         );
 
         if (index !== -1) {
@@ -445,11 +449,12 @@ async function addPatron(userId, discordId, name, icon) {
 }
 
 async function removePatron(discordId) {
+    discordId = String(discordId);
     try {
         const serverDataContents = await readServerData();
         if (!Array.isArray(serverDataContents.patreon)) return false;
         const originalLength = serverDataContents.patreon.length;
-        serverDataContents.patreon = serverDataContents.patreon.filter(admin => admin["discord-id"] !== discordId);
+        serverDataContents.patreon = serverDataContents.patreon.filter(admin => !sameDiscord(admin["discord-id"], discordId));
         if (serverDataContents.patreon.length === originalLength) return false;
         await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
         await refreshServerData();
@@ -1254,6 +1259,8 @@ const server = http.createServer(async (request, response) => {
 
         console.log(`${ipHash} ${request.method} ${request.url}`);
 
+        if (request.url.startsWith('/patreon') && await patreon.handle(request, response, ipHash)) return;
+
         if (request.method === 'POST' && request.url === '/reportban') {
             response.writeHead(501).end(JSON.stringify({ status: 501 }));
         } else if (request.method === 'GET' && request.url === '/usercount') {
@@ -1344,7 +1351,7 @@ const server = http.createServer(async (request, response) => {
                 response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
             }
             if (voteIntervals[clientIp] && Date.now() - voteIntervals[clientIp] < (1000*(60*60))) {
-                response.writeHead(429).end(JSON.stringify({ status: 429 })); return;
+                response.writeHead(429, { 'Content-Type': 'application/json' }).end(getVoteCounts()); return;
             }
             voteIntervals[clientIp] = Date.now();
             const { option } = await readRequestBody(request);
@@ -1352,7 +1359,7 @@ const server = http.createServer(async (request, response) => {
             if (success) {
                 response.writeHead(200, { 'Content-Type': 'application/json' }).end(getVoteCounts());
             } else {
-                response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: "Already voted" }));
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(getVoteCounts());
             }
         } else if (request.method === 'GET' && request.url === '/votes') {
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(getVoteCounts());
@@ -1753,6 +1760,15 @@ function checkOnline(ipHash) {
     const socket = connectedClients.get(ipHash);
     return socket && socket.readyState === ws.OPEN;
 }
+
+const patreon = require('./patreon')({
+    presence,
+    connectedClients,
+    readServerData,
+    addPatron,
+    readRequestBody,
+    getSecretKey: () => secretKey
+});
 
 wsServer.on('connection', (socket, request) => {
     const clientIp = realClientIp(request);
