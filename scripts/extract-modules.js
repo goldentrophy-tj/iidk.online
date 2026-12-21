@@ -8,10 +8,31 @@ const root = process.argv[2];
 if (!root) { console.error('Usage: node scripts/extract-modules.js <menu repo>'); process.exit(1); }
 
 const names = new Set();
-const add = name => { if (name && name.length <= 64 && !/[\r\n]/.test(name)) names.add(name); };
+const cleanName = text => text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const add = name => { name = cleanName(name || ''); if (name && name.length <= 64 && !/[\r\n]/.test(name)) names.add(name); };
+
+// Reads an interpolated string that starts right after `$"`, quotes inside {} included
+function readInterpolated(source, start) {
+  let i = start, depth = 0, text = '';
+  while (i < source.length) {
+    const c = source[i];
+    if (c === '\\') { text += source.slice(i, i + 2); i += 2; continue; }
+    if (depth === 0 && c === '"') return { text, end: i + 1 };
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    text += c; i++;
+  }
+  return null;
+}
 
 const manager = fs.readFileSync(path.join(root, 'Modules', 'Manager.cs'), 'utf8');
 for (const m of manager.matchAll(/\bname = "((?:[^"\\]|\\.)+)"/g)) add(m[1]);
+for (const m of manager.matchAll(/\bname = \$"/g)) {
+  const found = readInterpolated(manager, m.index + m[0].length);
+  if (!found) continue;
+  const text = found.text.replace(/\{(?:Strings\.)?Bracket\("[a-z]+", "([^"]+)"\)\}/g, '[$1]');
+  if (!text.includes('{')) add(text);
+}
 for (const m of manager.matchAll(/ButtonHelper\.Create(?:Numeric)?(?:<[^>]*>)?\(\s*"((?:[^"\\]|\\.)+)"/g)) add(m[1]);
 
 // Emotes are built in a loop: "Emote <TITLE>"

@@ -225,8 +225,8 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog }) {
             dbAll(`SELECT version AS k, MAX(day) AS last FROM tel_installs WHERE day >= ? GROUP BY version ORDER BY last DESC, version DESC LIMIT 30`, [daysAgo(RETENTION_DAYS)]),
             counts('error', "key AS k, SUM(n) AS c, COUNT(DISTINCT version) AS v, MAX(day) AS last", `GROUP BY key HAVING MAX(day) >= '${daysAgo(ERROR_EXPIRY_DAYS)}'`, 'ORDER BY c DESC', 40),
             counts('error', 'day, SUM(n) AS c', 'GROUP BY day', 'ORDER BY day'),
-            counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c DESC', 40),
-            counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key HAVING SUM(n) > 1', 'ORDER BY c ASC, k ASC', 40),
+            counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key', 'ORDER BY c DESC', 200),
+            counts('module', 'key AS k, SUM(n) AS c', 'GROUP BY key HAVING SUM(n) >= 100', 'ORDER BY c ASC, k ASC', 200),
             dbAll(`SELECT feature AS k, COUNT(DISTINCT install) AS c FROM tel_features WHERE day >= ?${vf} GROUP BY feature`, p()),
             // New users (a week old or less) and how many of them watched the tutorial
             dbGet(`SELECT COUNT(DISTINCT n.install) AS total, COUNT(DISTINCT t.install) AS tutorial FROM tel_features n

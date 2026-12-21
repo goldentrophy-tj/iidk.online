@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Case, spacing and punctuation do not matter when matching, but the official spelling is what gets stored
-const canon = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+const canon = name => name.replace(/<[^>]*>/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const known = new Map();
 try {
