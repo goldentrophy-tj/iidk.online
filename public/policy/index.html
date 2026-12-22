@@ -68,7 +68,7 @@
 
                 <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-center justify-center gap-1 text-white">
                 <h1 class="text-2xl font-bold text-orange-400">Privacy Policy</h1>
-                <p class="opacity-50">Last updated 2026-11-27</p>
+                <p class="opacity-50">Last updated 2026-12-21</p>
                       </div>
 
                       <div class="pt-4 flex items-center justify-center">
@@ -155,6 +155,14 @@
                                     <li>The server compares crashes to find patterns, for example whether a crash tends to follow a certain module, a certain kind of network event from another player, or a driver or hardware problem, so that bugs can be fixed.</li>
                                     <li>You can turn all of sections 1.7 and 1.8 off with Disable Usage Telemetry in the menu's settings, or by creating a file named iiMenu_DisableTelemetry.txt in the menu folder.</li>
                                 </ul>
+                <p class="font-medium opacity-40 text-lg">
+                                     1.9. Voice recognition and profanity checking
+                                   </p>
+                           <ul class="list-disc pl-5 space-y-2">
+                                    <li>Voice Captions and the Profanity Reporter and Profanity Muter mods record the voice of other players in your room and transcribe it on your own computer using QuickVosk, an offline speech recognizer. Audio and transcripts are not sent to iidk.online, and temporary audio files are deleted after they are transcribed.</li>
+                                    <li>When Profanity Reporter or Profanity Muter is on, the text a player was transcribed as saying is sent to vector.profanity.dev, a third-party profanity detection service, so it can be scored. The request contains only that text and not your Gorilla Tag user ID, display name or room code. Like any web request, it exposes your IP address to that service, and that service's own privacy policy applies.</li>
+                                    <li>These mods are off by default and only run while you turn them on.</li>
+                                </ul>
                       </div>
                       </div>
 
@@ -192,7 +200,7 @@
                                 <ul class="list-disc pl-5 space-y-2">
                                     <li>Cloudflare may process requests to the backend and passes on your IP address.</li>
                                     <li>ConsoleU (gtconsole.space) receives the requests described in section 1.6 and runs its own runtime in the game, as covered there.</li>
-                                    <li>The menu itself may contact third-party services directly, such as oai.endpoints.kepler.ai.cloud.ovh.net (AI Assistant, when enabled) and lazypy.ro (text to speech voices). Their policies apply to those requests; the backend does not forward your data to them.</li>
+                                    <li>The menu itself may contact third-party services directly, such as oai.endpoints.kepler.ai.cloud.ovh.net (AI Assistant, when enabled), lazypy.ro (text to speech voices) and vector.profanity.dev (Profanity Reporter and Profanity Muter, which send the transcribed text of nearby players' speech, as covered in section 1.9). Their policies apply to those requests; the backend does not forward your data to them.</li>
                                 </ul>
 
                                    <hr class="opacity-0 pt-3">
