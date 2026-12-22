@@ -88,7 +88,8 @@ const voteFilePath = './votes.json';
 
 const bannedUrls = [
     "anotheraxiom.site", "anotheraxiem.site", "wadawdawdaw.click", "seralyth.lol",
-    "sentinelhook.lol", "95.217.1.57", "israelauth.site", "api.anotheraxion.com"
+    "sentinelhook.lol", "95.217.1.57", "israelauth.site", "api.anotheraxion.com",
+    "seralythreborn.onrender.com"
 ];
 
 const { createTelemetry } = require('./telemetry');
