@@ -1348,7 +1348,7 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
         } else if (request.method === 'POST' && request.url === '/vote') {
             // The menu connects to the WebSocket on launch, so a vote from a client that is not connected did not come from the menu
-            if (!connectedIps.has(clientIp)) {
+            if (!connectedIps.has(clientIp) && !connectedClients.has(ipHash)) {
                 response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
             }
             if (voteIntervals[clientIp] && Date.now() - voteIntervals[clientIp] < (1000*(60*60))) {
@@ -1500,7 +1500,7 @@ const server = http.createServer(async (request, response) => {
             await refreshServerData();
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 200 }));
         } else if (request.method === 'POST' && request.url === '/tts') {
-            if (!connectedIps.has(clientIp)) {
+            if (!connectedIps.has(clientIp) && !connectedClients.has(ipHash)) {
                 response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
             }
             if (ttsRequestTimes[clientIp] && Date.now() - ttsRequestTimes[clientIp] < 1000) {
