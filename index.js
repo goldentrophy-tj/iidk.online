@@ -238,7 +238,7 @@ async function init() {
         }
 
         for (const ip in friendFetchTimes) {
-            if (now - friendFetchTimes[ip] > oneHour) {
+            if (now - friendFetchTimes[ip].at(-1) > oneHour) {
                 delete friendFetchTimes[ip];
             }
         }
@@ -1557,12 +1557,14 @@ const server = http.createServer(async (request, response) => {
             response.writeHead(501, { 'Content-Type': 'application/json' }).end(JSON.stringify({ "translation": "This endpoint has been disabled. Switch to the official Google Translate API or wait for an application update." }));
         } else if (request.method === 'GET' && request.url.split('?')[0] === "/getfriends") {
             try {
-                if (friendFetchTimes[ipHash] && Date.now() - friendFetchTimes[ipHash] < 29000) {
+                // The menu polls every 30s, and also right after a restart or a friend action, so allow a short burst
+                const recentFetches = (friendFetchTimes[ipHash] || []).filter(time => Date.now() - time < 60000);
+                if (recentFetches.length >= 5) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendFetchTimes[ipHash] = Date.now();
+                friendFetchTimes[ipHash] = [...recentFetches, Date.now()];
 
                 // The admin override may be passed in the query string. The request body is never read:
                 // a GET body can be stripped by the CDN, and waiting for it would hang the socket until
