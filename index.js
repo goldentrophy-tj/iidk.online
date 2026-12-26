@@ -1316,6 +1316,15 @@ const server = http.createServer(async (request, response) => {
             const mirror = (requestHost(request).match(/(^|\.)(iidk\.(?:space|gay))$/) || [])[2];
             const body = mirror ? serverData.replace(/iidk\.online/g, mirror) : serverData;
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
+        } else if (request.method === 'GET' && ['/specialcosmetics', '/specialusers', '/modprops'].includes(request.url)) {
+            // Lists the menu swaps in for its built-in ones: { "<id or property>": "<name>" }
+            try {
+                const list = JSON.stringify(JSON.parse(await fsp.readFile(`.${request.url}.json`, 'utf8')));
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(list);
+            } catch (e) {
+                console.error(`${request.url} list unavailable:`, e.message);
+                response.writeHead(404).end(JSON.stringify({ status: 404 }));
+            }
         } else if (request.method === 'GET' && request.url === '/banappeals') {
             response.writeHead(302, { 'Location': 'https://discord.gg/8j2JhSHsJD' }).end();
         } else if (request.method === 'GET' && request.url === '/bannedurls') {
