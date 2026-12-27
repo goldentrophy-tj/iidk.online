@@ -59,7 +59,17 @@ const dbGet = util.promisify(db.get.bind(db));
 const dbAll = util.promisify(db.all.bind(db));
 const dbRun = util.promisify(db.run.bind(db));
 
-db.configure("busyTimeout", 1000);
+db.configure("busyTimeout", 5000);
+// Tuned for a large records.db (tested design target: multi-GB). WAL lets readers run during writes and avoids the
+// rollback journal; the cache and memory map keep hot pages in RAM so a spinning disk is not hit per row.
+db.serialize(() => {
+    db.run("PRAGMA journal_mode=WAL");
+    db.run("PRAGMA synchronous=NORMAL");
+    db.run("PRAGMA cache_size=-131072");        // 128 MB page cache
+    db.run("PRAGMA mmap_size=4294967296");      // map up to 4 GB of the file through the OS page cache
+    db.run("PRAGMA temp_store=MEMORY");
+    db.run("PRAGMA wal_autocheckpoint=2000");
+});
 db.on('profile', (sql, time) => {
     if (time > 300) {
         console.log(`Slow SQL query (${time}ms)`);
