@@ -199,6 +199,17 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog }) {
                     });
     }
 
+    let popularCache = null, popularAt = 0;
+
+    async function popular() {
+        if (!popularCache || Date.now() - popularAt > 60 * 60 * 1000) {
+            const rows = await dbAll(`SELECT key AS k, SUM(n) AS c FROM tel_counts WHERE kind = 'active' AND day >= ? GROUP BY key ORDER BY c DESC, k LIMIT 100`, [daysAgo(30)]);
+            popularCache = rows.map(r => r.k);
+            popularAt = Date.now();
+        }
+        return popularCache;
+    }
+
     // Everything the admin dashboard shows, for the last `days` days, optionally for one menu version
     async function summary(days, version) {
         days = Math.min(Math.max(parseInt(days, 10) || 30, 1), RETENTION_DAYS);
@@ -256,7 +267,7 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog }) {
         };
     }
 
-    return { init, allow, validate, record, summary, MAX_BODY_BYTES };
+    return { init, allow, validate, record, summary, popular, MAX_BODY_BYTES };
 }
 
 module.exports = { createTelemetry };

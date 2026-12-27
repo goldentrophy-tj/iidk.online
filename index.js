@@ -1316,6 +1316,14 @@ const server = http.createServer(async (request, response) => {
             const mirror = (requestHost(request).match(/(^|\.)(iidk\.(?:space|gay))$/) || [])[2];
             const body = mirror ? serverData.replace(/iidk\.online/g, mirror) : serverData;
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
+        } else if (request.method === 'GET' && request.url === '/popularmods') {
+            try {
+                const names = await telemetry.popular();
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(names));
+            } catch (e) {
+                console.error('/popularmods unavailable:', e.message);
+                response.writeHead(500).end(JSON.stringify({ status: 500 }));
+            }
         } else if (request.method === 'GET' && ['/specialcosmetics', '/specialusers', '/modprops'].includes(request.url)) {
             // Lists the menu swaps in for its built-in ones: { "<id or property>": "<name>" }
             try {
