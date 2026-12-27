@@ -1158,7 +1158,7 @@ const installerCacheDir = require('path').join(__dirname, 'cache', 'installers')
 const installerTtl = 60 * 60 * 1000;
 const installerFetches = {};
 
-function fetchBuffer(url, redirects = 3) {
+function fetchBuffer(url, redirects = 3, maxBytes = 1024 * 1024) {
     return new Promise((resolve, reject) => {
         const request = https.get(url, { timeout: 10000 }, response => {
             if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location && redirects > 0) {
@@ -1169,7 +1169,7 @@ function fetchBuffer(url, redirects = 3) {
                     reject(new Error('Refusing redirect to ' + next.host));
                     return;
                 }
-                resolve(fetchBuffer(next.href, redirects - 1));
+                resolve(fetchBuffer(next.href, redirects - 1, maxBytes));
                 return;
             }
             if (response.statusCode !== 200) {
@@ -1181,7 +1181,7 @@ function fetchBuffer(url, redirects = 3) {
             let size = 0;
             response.on('data', chunk => {
                 size += chunk.length;
-                if (size > 1024 * 1024) { request.destroy(new Error('Installer is too large')); return; }
+                if (size > maxBytes) { request.destroy(new Error('File is too large')); return; }
                 chunks.push(chunk);
             });
             response.on('end', () => resolve(Buffer.concat(chunks)));
@@ -1216,6 +1216,35 @@ function getInstaller(file) {
         }
     })().finally(() => { delete installerFetches[file]; });
     return installerFetches[file];
+}
+
+// ---- Release hashes: SHA-256 of each menu dll published on tianjo ----
+const releasesUrl = 'https://tianjo.cc/api/v1/repos/goldentrophy/iis.Stupid.Menu/releases?limit=50';
+const releasesTtl = 2 * 60 * 1000;
+const releaseMaxBytes = 64 * 1024 * 1024;
+const releaseHashes = new Map();
+let releaseList = { expires: 0, promise: null };
+
+function getReleases() {
+    if (Date.now() < releaseList.expires) return releaseList.promise;
+    const promise = fetchBuffer(releasesUrl).then(data => JSON.parse(data));
+    releaseList = { expires: Date.now() + releasesTtl, promise };
+    return promise;
+}
+
+// Keyed by the upload's uuid, so a dll that is uploaded again under the same version is hashed again
+async function getReleaseHash(version, legal) {
+    const release = (await getReleases()).find(entry => entry.tag_name === version && !entry.draft);
+    const name = legal ? 'iis_Stupid_Menu_Legal.dll' : 'iis_Stupid_Menu.dll';
+    const asset = release && release.assets.find(entry => entry.name === name);
+    if (!asset) return null;
+    if (!releaseHashes.has(asset.uuid)) {
+        const hash = fetchBuffer(asset.browser_download_url, 3, releaseMaxBytes)
+            .then(data => require('crypto').createHash('sha256').update(data).digest('hex'));
+        releaseHashes.set(asset.uuid, hash);
+        hash.catch(() => releaseHashes.delete(asset.uuid));
+    }
+    return releaseHashes.get(asset.uuid);
 }
 
 // ---- Request limiter: applies to every HTTP route before anything is read or stored ----
@@ -1471,6 +1500,16 @@ const server = http.createServer(async (request, response) => {
                 response.writeHead(200, headers).end(data);
             } catch (error) {
                 console.error('Installer fetch failed:', error.message);
+                response.writeHead(502, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 502 }));
+            }
+        } else if (request.method === 'GET' && /^\/sha\/\d+(\.\d+){2,3}(\/legal)?$/.test(request.url)) {
+            const [, , version, legal] = request.url.split('/');
+            try {
+                const hash = await getReleaseHash(version, legal === 'legal');
+                if (!hash) { response.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 404 })); return; }
+                response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(hash);
+            } catch (error) {
+                console.error('Release hash failed:', error.message);
                 response.writeHead(502, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 502 }));
             }
         } else if (request.method === 'PUT' && /^\/builds\/[a-f0-9]{32,64}$/.test(request.url)) {
