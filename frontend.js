@@ -23,6 +23,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { minify, canMinify } = require('./minify');
 
 const root = fs.realpathSync(path.join(__dirname, 'public'));
 
@@ -115,6 +116,20 @@ async function serveStatic(request, response) {
     const extra = downloadExtensions.has(path.extname(file.real).toLowerCase()) ? { 'Content-Disposition': `attachment; filename="${path.basename(file.real)}"` } : {};
     const gzip = /^(text\/|application\/xml)/.test(file.type) && /\bgzip\b/.test(String(request.headers['accept-encoding'] || ''));
     const headers = { ...securityHeaders, ...extra, 'Content-Type': file.type, 'Cache-Control': 'public, max-age=300', Vary: 'Accept-Encoding' };
+    if (canMinify(file.real)) {
+        let body;
+        try {
+            body = await minify(file.real, await file.handle.readFile());
+        } finally {
+            await file.handle.close().catch(() => {});
+        }
+        if (gzip) headers['Content-Encoding'] = 'gzip'; else headers['Content-Length'] = body.length;
+        response.writeHead(200, headers);
+        if (request.method === 'HEAD') response.end();
+        else if (gzip) zlib.gzip(body, (error, zipped) => error ? response.destroy() : response.end(zipped));
+        else response.end(body);
+        return true;
+    }
     if (gzip) headers['Content-Encoding'] = 'gzip'; else headers['Content-Length'] = file.size;
     response.writeHead(200, headers);
     if (request.method === 'HEAD') { await file.handle.close().catch(() => {}); response.end(); return true; }

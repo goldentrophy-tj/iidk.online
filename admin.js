@@ -31,6 +31,7 @@ const path = require('path');
 const crypto = require('crypto');
 const util = require('util');
 const net = require('net');
+const { minify } = require('./minify');
 
 const scrypt = util.promisify(crypto.scrypt);
 
@@ -372,7 +373,8 @@ function start({ firstPort, telemetry, crashes, livelog, hashIp }) {
         const asset = assets[pathname];
         if (!asset) return send(response, 404, 'Not Found');
         try {
-            const body = await fs.promises.readFile(path.join(assetRoot, asset.file));
+            const file = path.join(assetRoot, asset.file);
+            const body = await minify(file, await fs.promises.readFile(file));
             response.writeHead(200, { ...securityHeaders, 'Content-Type': asset.type, 'Content-Length': body.length });
             response.end(request.method === 'HEAD' ? undefined : body);
         } catch {

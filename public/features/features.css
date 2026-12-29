@@ -1,0 +1,7 @@
+html { scroll-behavior: smooth; }
+.cat-card { cursor: pointer; transition: background-color .15s ease; }
+.cat-card:hover { background-color: rgb(55 65 81); }
+.cat-card:focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
+.cat-card .chevron { transition: transform .2s ease; }
+.cat-card[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.mod-chip { background-color: rgb(55 65 81); }
