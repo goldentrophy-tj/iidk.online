@@ -159,6 +159,26 @@ async function initFriendDb() {
     // The user ID a pending request was sent to. The error is expected when the column already exists
     await dbRun('ALTER TABLE friendships ADD COLUMN target_userid TEXT').catch(() => {});
 
+    await dbRun(`
+        CREATE TABLE IF NOT EXISTS friend_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sender TEXT NOT NULL,
+            receiver TEXT NOT NULL,
+            message BLOB NOT NULL,
+            color TEXT NOT NULL,
+            cid TEXT,
+            sent_at INTEGER NOT NULL
+        )
+    `);
+
+    await dbRun(`
+        CREATE INDEX IF NOT EXISTS idx_friend_messages_pair ON friend_messages(sender, receiver, id)
+    `);
+
+    await dbRun(`
+        CREATE INDEX IF NOT EXISTS idx_friend_messages_time ON friend_messages(sent_at)
+    `);
+
     // Delete old friend data
     const oneMonthAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
 
@@ -172,6 +192,100 @@ async function initFriendDb() {
     } catch (error) {
         console.error('Error while deleting old friend data:', error.message);
     }
+
+    // The friendships that just expired take their messages with them
+    await dbRun(`
+        DELETE FROM friend_messages
+        WHERE NOT EXISTS (SELECT 1 FROM friendships WHERE user_hash = sender AND friend_hash = receiver AND status = 'friend')
+           OR NOT EXISTS (SELECT 1 FROM friendships WHERE user_hash = receiver AND friend_hash = sender AND status = 'friend')
+    `).catch(error => console.error('Error while deleting messages of old friends:', error.message));
+
+    await purgeFriendMessages();
+    setInterval(purgeFriendMessages, 10 * 60 * 1000);
+}
+
+// ---- Friend messages: kept for a week so a chat can be loaded again, and so an offline friend still gets them ----
+const MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MESSAGES_PER_PAIR = 200;
+const MESSAGES_TOTAL = 1000000;
+const messageKey = crypto.createHmac('sha256', hashKey).update('friend-messages').digest();
+
+// The pair is authenticated too, so a row cannot be moved into someone else's chat
+function encryptMessage(text, sender, receiver) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', messageKey, iv).setAAD(Buffer.from(`${sender}:${receiver}`));
+    const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+}
+
+function decryptMessage(data, sender, receiver) {
+    try {
+        const decipher = crypto.createDecipheriv('aes-256-gcm', messageKey, data.subarray(0, 12), { authTagLength: 16 })
+            .setAAD(Buffer.from(`${sender}:${receiver}`)).setAuthTag(data.subarray(12, 28));
+        return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8');
+    } catch {
+        return null; // Written with another HASH_KEY
+    }
+}
+
+async function purgeFriendMessages() {
+    try {
+        await dbRun('DELETE FROM friend_messages WHERE sent_at < ?', [Date.now() - MESSAGE_TTL_MS]);
+        await dbRun('DELETE FROM friend_messages WHERE id <= (SELECT MAX(id) FROM friend_messages) - ?', [MESSAGES_TOTAL]);
+    } catch (error) {
+        console.error('Friend message purge failed:', error.message);
+    }
+}
+
+// Returns { id, time }, or null when it was not stored: the two are not friends both ways, or the database failed.
+// The friendship is checked inside the insert, so a message cannot slip in while the pair is being unfriended.
+async function storeFriendMessage(sender, receiver, text, color, cid) {
+    try {
+        const time = Date.now();
+        const [row] = await dbAll(`
+            INSERT INTO friend_messages (sender, receiver, message, color, cid, sent_at)
+            SELECT ?, ?, ?, ?, ?, ?
+            WHERE EXISTS (SELECT 1 FROM friendships WHERE user_hash = ? AND friend_hash = ? AND status = 'friend')
+              AND EXISTS (SELECT 1 FROM friendships WHERE user_hash = ? AND friend_hash = ? AND status = 'friend')
+            RETURNING id
+        `, [sender, receiver, encryptMessage(text, sender, receiver), color, cid, time, sender, receiver, receiver, sender]);
+        if (!row) return null;
+
+        await dbRun(`
+            DELETE FROM friend_messages
+            WHERE ((sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?))
+              AND id <= (
+                SELECT id FROM friend_messages
+                WHERE (sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)
+                ORDER BY id DESC LIMIT 1 OFFSET ?
+              )
+        `, [sender, receiver, receiver, sender, sender, receiver, receiver, sender, MESSAGES_PER_PAIR]);
+        return { id: row.id, time };
+    } catch (error) {
+        console.error('Error while storing a friend message:', error.message);
+        return null;
+    }
+}
+
+// Oldest first. The caller must have checked the friendship.
+async function getFriendMessages(userHash, friendHash, after, limit) {
+    const rows = await dbAll(`
+        SELECT id, sender, receiver, message, color, cid, sent_at FROM friend_messages
+        WHERE ((sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)) AND id > ? AND sent_at >= ?
+        ORDER BY id LIMIT ?
+    `, [userHash, friendHash, friendHash, userHash, after, Date.now() - MESSAGE_TTL_MS, limit]);
+
+    return rows.map(row => {
+        const own = row.sender === userHash;
+        return {
+            id: row.id,
+            own,
+            message: decryptMessage(row.message, row.sender, row.receiver),
+            color: row.color,
+            time: row.sent_at,
+            cid: own ? row.cid : null
+        };
+    }).filter(entry => entry.message !== null);
 }
 
 async function checkFriendship(userHash, friendHash) {
@@ -250,6 +364,12 @@ async function init() {
         for (const ip in friendFetchTimes) {
             if (now - friendFetchTimes[ip].at(-1) > oneHour) {
                 delete friendFetchTimes[ip];
+            }
+        }
+
+        for (const ip in friendHistoryTimes) {
+            if (now - friendHistoryTimes[ip].at(-1) > oneHour) {
+                delete friendHistoryTimes[ip];
             }
         }
 
@@ -412,6 +532,7 @@ async function refreshServerData() {
 const voteIntervals = {};
 const ttsRequestTimes = {};
 const friendFetchTimes = {};
+const friendHistoryTimes = {};
 const friendChangeTimes = {};
 const bannedIps = {};
 const activeRooms = {};
@@ -1052,6 +1173,12 @@ async function removeFriend(requesterHash, targetHash) {
                OR (user_hash = ? AND friend_hash = ?)
         `, [requesterHash, targetHash, targetHash, requesterHash]);
 
+        await dbRun(`
+            DELETE FROM friend_messages
+            WHERE (sender = ? AND receiver = ?)
+               OR (sender = ? AND receiver = ?)
+        `, [requesterHash, targetHash, targetHash, requesterHash]);
+
         await dbRun("COMMIT");
         invalidateFriendCache(requesterHash, targetHash);
 
@@ -1665,6 +1792,47 @@ const server = http.createServer(async (request, response) => {
                 response.writeHead(500, { 'Content-Type': 'application/json' })
                     .end(JSON.stringify({ status: 500, error: "Internal server error." }));
             }
+        } else if (request.method === 'GET' && request.url.split('?')[0] === "/friendmessages") {
+            try {
+                const recentFetches = (friendHistoryTimes[ipHash] || []).filter(time => Date.now() - time < 60000);
+                if (recentFetches.length >= 20) {
+                    response.writeHead(429, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 429, error: "Too many requests." }));
+                    return;
+                }
+                friendHistoryTimes[ipHash] = [...recentFetches, Date.now()];
+
+                // An address can be shared or handed to someone else, so only an install's own key can read messages
+                if (ipHash === hashIp(clientIp)) {
+                    response.writeHead(403, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 403, error: "You are not friends with this person." }));
+                    return;
+                }
+
+                let data = {};
+                try { data = Object.fromEntries(new URL(request.url, 'http://localhost').searchParams); } catch {}
+                const targetHash = String(data.uid ?? '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 64);
+                const after = data.after ?? '0', limit = data.limit ?? String(MESSAGES_PER_PAIR);
+
+                if (targetHash.length === 0 || !/^\d{1,15}$/.test(after) || !/^\d{1,3}$/.test(limit) || Number(limit) < 1) {
+                    response.writeHead(400, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 400, error: "Invalid request." }));
+                    return;
+                }
+
+                if (!await checkFriendship(ipHash, targetHash) || !await checkFriendship(targetHash, ipHash)) {
+                    response.writeHead(403, { 'Content-Type': 'application/json' })
+                        .end(JSON.stringify({ status: 403, error: "You are not friends with this person." }));
+                    return;
+                }
+
+                const messages = await getFriendMessages(ipHash, targetHash, Number(after), Math.min(Number(limit), MESSAGES_PER_PAIR));
+                response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }).end(JSON.stringify({ messages }));
+            } catch (error) {
+                console.error('Error in /friendmessages:', error.message);
+                response.writeHead(500, { 'Content-Type': 'application/json' })
+                    .end(JSON.stringify({ status: 500, error: "Internal server error." }));
+            }
         } else if (request.method === 'POST' && request.url === "/frienduser") {
             try {
                 if (friendChangeTimes[ipHash] && Date.now() - friendChangeTimes[ipHash] < 1000) {
@@ -1911,9 +2079,10 @@ wsServer.on('connection', (socket, request) => {
             }
 
             const targetSocket = connectedClients.get(targetHash);
-            if (!targetSocket || targetSocket.readyState !== ws.OPEN) {
+            const targetOnline = targetSocket && targetSocket.readyState === ws.OPEN;
+            if (!targetOnline) {
                 console.log(`Target ${targetHash} is not online`);
-                return;
+                if (command !== "message") return;
             }
 
             let payload;
@@ -1970,11 +2139,14 @@ wsServer.on('connection', (socket, request) => {
                     }
                     const cleanColor = String(data.color).replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
                     const cleanMessage = String(data.message).slice(0, 512);
-                    payload = { command: "message", from: ipHash, message: cleanMessage, color: cleanColor };
+                    // The sender's own ID for the message, so its menu can recognize it in the history
+                    const cid = typeof data.cid === 'string' && /^[a-zA-Z0-9]{8,32}$/.test(data.cid) ? data.cid : null;
+                    const stored = await storeFriendMessage(ipHash, targetHash, cleanMessage, cleanColor, cid);
+                    payload = { command: "message", from: ipHash, message: cleanMessage, color: cleanColor, ...stored };
                     break;
             }
 
-            if (payload) {
+            if (payload && targetOnline) {
                 targetSocket.send(JSON.stringify(payload));
             }
 
