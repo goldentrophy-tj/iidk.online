@@ -57,7 +57,7 @@
 
                 <div class="bg-gray-800 p-3 rounded-sm drop-shadow text-center justify-center gap-1 text-white">
                 <h1 class="text-2xl font-bold text-orange-400">Privacy Policy</h1>
-                <p class="opacity-50">Last updated 2026-12-27</p>
+                <p class="opacity-50">Last updated 2026-12-30</p>
                       </div>
 
                       <div class="pt-4 flex items-center justify-center">
@@ -90,7 +90,7 @@
                                     <li>While connected, the menu reports your Gorilla Tag user ID, your display name and the code of the room you are in. This lets friends see your name and room, and lets people send you friend requests by user ID. The room code is kept in memory only and is deleted when you disconnect or leave the room. Your IP hash, user ID and display name are stored in the database so your friends list can show names while you are offline.</li>
                                     <li>Pairs of IP hashes together with the relationship status (friend, outgoing request, incoming request) and the time it was created.
                                     </li>
-                                    <li>While connected, a live connection is kept to deliver invites, preferences, themes, macros and messages between friends. Messages are relayed and not stored.
+                                    <li>While connected, a live connection is kept to deliver invites, preferences, themes, macros and messages between friends. Messages between friends are stored encrypted on the server for up to 7 days, so you can see your recent chat and messages sent while you were offline. They are deleted earlier when either of you removes the other as a friend.
                                     </li>
                                 </ul>
                                    <p class="font-medium opacity-40 text-lg">
@@ -185,6 +185,7 @@
                                    </h2>
                                 <ul class="list-disc pl-5 space-y-2">
                                     <li>Friend relationships are deleted after 30 days.</li>
+                                    <li>Messages between friends are deleted after 7 days. Only the newest 200 messages of each chat are kept.</li>
                                     <li>The stored IP hash, user ID and display name (section 1.1) are kept until they are removed by an administrator or on request.</li>
                                     <li>Usage statistics (section 1.7) are kept as daily totals for 180 days. Crash and low frame rate reports (section 1.8) are kept for 60 days. Both are then deleted automatically.</li>
                                     <li>Poll votes, and user and player records collected by earlier versions (section 1.5), are kept until they are removed by an administrator or on request.</li>

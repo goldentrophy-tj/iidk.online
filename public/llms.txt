@@ -29,7 +29,7 @@
 
 ## Privacy summary
 
-- Friend system: a keyed hash of the IP address, the Gorilla Tag user ID and display name. Room codes are kept in memory only and messages are relayed, not stored.
+- Friend system: a keyed hash of the IP address, the Gorilla Tag user ID and display name. Room codes are kept in memory only. Messages between friends are stored encrypted for up to 7 days.
 - Polls store an IP hash and the vote. Text to speech is not stored.
 - Anonymous usage statistics and crash reports use a random install ID not linked to an account, IP address or name, and never include chat, voice or file content. They can be turned off with Disable Usage Telemetry in the menu settings.
 - Full details: https://iidk.online/policy/
