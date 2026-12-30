@@ -30,7 +30,7 @@ function load() {
     const record = fs.readFileSync(file, 'utf8').trim();
     const [payload, signature] = record.split('.');
     const data = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
-    return JSON.stringify({ serial: data.serial, domains: data.domains, signature, record });
+    return JSON.stringify({ serial: data.serial, domains: data.domains, resources: data.resources || [], signature, record });
 }
 
 const server = http.createServer((request, response) => {
