@@ -330,7 +330,9 @@ async function init() {
 
     async function writeVoteFile() {
         try {
-            await fsp.writeFile(voteFilePath, JSON.stringify(voteData, null, 2), 'utf8');
+            // Written beside the real file and swapped in, so a kill halfway through cannot empty the votes
+            await fsp.writeFile(voteFilePath + '.tmp', JSON.stringify(voteData, null, 2), 'utf8');
+            await fsp.rename(voteFilePath + '.tmp', voteFilePath);
             console.log(`File written successfully: ${new Date().toLocaleTimeString()}`);
         } catch (error) {
             console.error('Error while writing file:', error);

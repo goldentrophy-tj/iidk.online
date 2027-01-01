@@ -155,25 +155,10 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
             modules TEXT, toggles TEXT, events TEXT, log TEXT)`);
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN platform TEXT').catch(() => {});
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN sigv INTEGER').catch(() => {});
-        reanalyze().catch(e => console.error('Crash reanalyze failed:', e.message));
         await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_day ON tel_crashes (day, signature)');
         await purge();
         setInterval(() => purge().catch(e => console.error('Crash purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
         setInterval(() => { const now = Date.now(); for (const [k, v] of hits) { const f = v.filter(t => now - t < 3600000); f.length ? hits.set(k, f) : hits.delete(k); } }, 600000).unref();
-    }
-
-    // Rows saved before the signature learned managed frames get their title and signature rebuilt from the stored log, once
-    async function reanalyze() {
-        // Without this index every start reads the whole table, logs included, to find out there is nothing to do
-        await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_sigv ON tel_crashes (sigv) WHERE sigv IS NULL OR sigv < 2');
-        for (;;) {
-            const rows = await dbAll("SELECT id, kind, log FROM tel_crashes WHERE sigv IS NULL OR sigv < 2 LIMIT 200");
-            if (!rows.length) return;
-            for (const r of rows) {
-                const { sig, title } = signatureFor(r.kind, analyzeLog(r.log || ''));
-                await dbRun('UPDATE tel_crashes SET signature = ?, title = ?, sigv = 2 WHERE id = ?', [sig, title, r.id]);
-            }
-        }
     }
 
     const purge = () => dbRun('DELETE FROM tel_crashes WHERE day < ?', [daysAgo(RETENTION_DAYS)]);
