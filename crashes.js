@@ -156,7 +156,7 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN platform TEXT').catch(() => {});
         await dbRun('ALTER TABLE tel_crashes ADD COLUMN sigv INTEGER').catch(() => {});
         await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_day ON tel_crashes (day, signature)');
-        await purge();
+        setTimeout(() => purge().catch(e => console.error('Crash purge failed:', e.message)), 60000).unref();
         setInterval(() => purge().catch(e => console.error('Crash purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
         setInterval(() => { const now = Date.now(); for (const [k, v] of hits) { const f = v.filter(t => now - t < 3600000); f.length ? hits.set(k, f) : hits.delete(k); } }, 600000).unref();
     }

@@ -34,7 +34,7 @@ function createLiveLog({ dbRun, dbAll }) {
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, type TEXT NOT NULL, key TEXT NOT NULL, n INTEGER NOT NULL,
             version TEXT, game_version TEXT, store TEXT, platform TEXT, mode TEXT, who TEXT, cause TEXT, ref INTEGER)`);
         await dbRun('CREATE INDEX IF NOT EXISTS tel_log_type ON tel_log (type, id)');
-        await purge();
+        setTimeout(() => purge().catch(e => console.error('Log purge failed:', e.message)), 60000).unref();
         setInterval(() => purge().catch(e => console.error('Log purge failed:', e.message)), 60 * 60 * 1000).unref();
     }
 

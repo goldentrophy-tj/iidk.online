@@ -72,8 +72,9 @@ function createTelemetry({ dbRun, dbAll, dbGet, statsAll, hashKey, livelog }) {
             day TEXT NOT NULL, install TEXT NOT NULL, feature TEXT NOT NULL, version TEXT NOT NULL,
             PRIMARY KEY (day, install, feature))`);
         await dbRun('CREATE INDEX IF NOT EXISTS tel_counts_kind_day ON tel_counts (kind, day)');
-        await purgeOld();
-        setInterval(() => purgeOld().catch(e => console.error('Telemetry purge failed:', e.message)), 24 * 60 * 60 * 1000).unref();
+        const purge = () => purgeOld().catch(e => console.error('Telemetry purge failed:', e.message));
+        setTimeout(purge, 60000).unref();
+        setInterval(purge, 24 * 60 * 60 * 1000).unref();
         setInterval(pruneHits, 10 * 60 * 1000).unref();
     }
 
@@ -82,8 +83,13 @@ function createTelemetry({ dbRun, dbAll, dbGet, statsAll, hashKey, livelog }) {
         await dbRun('DELETE FROM tel_installs WHERE day < ?', [cutoff]);
         await dbRun('DELETE FROM tel_counts WHERE day < ?', [cutoff]);
         await dbRun('DELETE FROM tel_features WHERE day < ?', [cutoff]);
-        await dbRun(`DELETE FROM tel_counts WHERE kind = 'error' AND key IN (
+        // Finding the expired errors can take a minute on a busy disk, so it runs on the read connection and only the deletes touch the main one
+        const expired = await statsAll(`SELECT rowid AS id FROM tel_counts WHERE kind = 'error' AND key IN (
             SELECT key FROM tel_counts WHERE kind = 'error' GROUP BY key HAVING MAX(day) < ?)`, [daysAgo(ERROR_EXPIRY_DAYS)]);
+        for (let i = 0; i < expired.length; i += 200) {
+            const ids = expired.slice(i, i + 200).map(row => row.id);
+            await dbRun(`DELETE FROM tel_counts WHERE rowid IN (${ids.map(() => '?').join(',')})`, ids);
+        }
     }
 
     function pruneHits() {

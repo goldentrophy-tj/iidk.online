@@ -204,7 +204,7 @@ async function initFriendDb() {
         CREATE INDEX IF NOT EXISTS idx_friend_messages_time ON friend_messages(sent_at)
     `);
 
-    await purgeOldFriends();
+    setTimeout(purgeOldFriends, 60000);
     setInterval(purgeOldFriends, 24 * 60 * 60 * 1000);
 
     await purgeFriendMessages();
@@ -2248,22 +2248,32 @@ async function checkForUpdates() {
     }
 }
 
-// Flush data, release the ports, then start a new process with the same arguments and exit
+// systemd starts the service again when this process ends, and would kill a replacement started here along with it
+const underSystemd = process.env.SYSTEMD_EXEC_PID === String(process.pid);
+
+// Flush data, release the ports, then exit. Outside systemd a new process with the same arguments is started first
 async function restartServer() {
     if (restartingFlag) return;
     restartingFlag = true;
     console.log('Restarting server');
     try {
-        await Promise.all([flushRecordQueue(), flushUserData()]);
+        // The two flushes share one flag, and the second would be skipped while the first runs
+        for (const flush of [flushRecordQueue, flushUserData]) {
+            while (flushingFlag) await new Promise(resolve => setTimeout(resolve, 50));
+            await flush();
+        }
     } catch (e) {
         console.error('Failed to flush before restart:', e.message);
     }
     wsServer.clients.forEach(client => client.terminate());
     server.close(() => {
-        spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
-            cwd: process.cwd(), detached: true, stdio: 'inherit'
-        }).unref();
-        process.exit(0);
+        if (!underSystemd) {
+            spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+                cwd: process.cwd(), detached: true, stdio: 'inherit'
+            }).unref();
+        }
+        // process.exit waits for running database reads, which can take minutes on a busy disk. Everything is flushed above
+        process.kill(process.pid, 'SIGKILL');
     });
     server.closeAllConnections();
     require('./frontend').server.close();
