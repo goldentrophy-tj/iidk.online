@@ -23,6 +23,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { pipeline } = require('stream');
 const { minify, canMinify } = require('./minify');
 
 const root = fs.realpathSync(path.join(__dirname, 'public'));
@@ -133,8 +134,7 @@ async function serveStatic(request, response) {
     if (gzip) headers['Content-Encoding'] = 'gzip'; else headers['Content-Length'] = file.size;
     response.writeHead(200, headers);
     if (request.method === 'HEAD') { await file.handle.close().catch(() => {}); response.end(); return true; }
-    const stream = file.handle.createReadStream().on('error', () => response.destroy());
-    if (gzip) stream.pipe(zlib.createGzip()).pipe(response); else stream.pipe(response);
+    pipeline([file.handle.createReadStream(), ...(gzip ? [zlib.createGzip()] : []), response], () => {});
     return true;
 }
 
@@ -153,6 +153,7 @@ const server = http.createServer(async (request, response) => {
 
 server.headersTimeout = 10000;
 server.requestTimeout = 10000;
+server.timeout = 120000;
 server.keepAliveTimeout = 5000;
 server.maxHeadersCount = 50;
 

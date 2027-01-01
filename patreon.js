@@ -19,7 +19,7 @@ const TRACKER_KING_ACTIONS = new Set(['track', 'untrack', 'tracks']);
 // for them. Names match the bot's role names exactly.
 const TRACKER_TIERS = new Set(['The King', 'Developer - PC', 'Developer - Quest', 'Contributor', 'The Cooler Supporter']);
 
-module.exports = function createPatreon({ connectedClients, readServerData, addPatron, readRequestBody, getSecretKey }) {
+module.exports = function createPatreon({ connectedClients, readServerData, addPatron, readRequestBody, remember, getSecretKey }) {
     const clientId = process.env.DISCORD_CLIENT_ID || '1436519874368114850';
     const clientSecret = process.env.DISCORD_CLIENT_SECRET || '';
     const redirectUri = process.env.PATREON_REDIRECT || 'https://iidk.online/patreon/callback';
@@ -31,6 +31,12 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
     const failures = new Map(); // ipHash -> { reason, at }
     const roomPresses = new Map(); // ipHash -> last time the room code was asked for
     const trackerPresses = new Map(); // ipHash -> last time a tracker command was sent to the bot
+    setInterval(() => {
+        const now = Date.now();
+        for (const [key, at] of lastLogin) if (now - at > 5000) lastLogin.delete(key);
+        for (const [key, f] of failures) if (now - f.at > LOGIN_TTL_MS) failures.delete(key);
+        for (const [state, p] of pending) if (now - p.at > LOGIN_TTL_MS) pending.delete(state);
+    }, 60000).unref();
     let rooms = []; // { id, at, audience, room, who, ...fields the menu shows }
     let links = null; // discordId -> { keyHash, userId }
 
@@ -113,11 +119,11 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
     async function startLogin(request, response, ipHash) {
         if (!clientSecret) return json(response, 503, { error: 'Patreon login is not configured.' });
         if (Date.now() - (lastLogin.get(ipHash) || 0) < 5000) return json(response, 429, { error: 'Slow down.' });
-        lastLogin.set(ipHash, Date.now());
+        remember(lastLogin, ipHash, Date.now());
         for (const [state, p] of pending) if (p.ipHash === ipHash || Date.now() - p.at > LOGIN_TTL_MS) pending.delete(state);
         failures.delete(ipHash);
         const state = crypto.randomBytes(24).toString('hex');
-        pending.set(state, { ipHash, at: Date.now() });
+        remember(pending, state, { ipHash, at: Date.now() });
         const url = 'https://discord.com/oauth2/authorize?' + new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'identify', redirect_uri: redirectUri, state });
         json(response, 200, { url });
     }
@@ -129,7 +135,7 @@ module.exports = function createPatreon({ connectedClients, readServerData, addP
         const attempt = pending.get(query.get('state'));
         pending.delete(query.get('state'));
         if (!attempt || Date.now() - attempt.at > LOGIN_TTL_MS) return page(response, 400, 'This login link expired. Start again from the menu.');
-        const fail = reason => { failures.set(attempt.ipHash, { reason, at: Date.now() }); };
+        const fail = reason => { remember(failures, attempt.ipHash, { reason, at: Date.now() }); };
         if (!query.get('code')) { fail('denied'); return page(response, 400, 'Login was cancelled.'); }
 
         try {

@@ -52,6 +52,7 @@ const LOGIN_MAX_LOCK_MS = 24 * 60 * 60 * 1000;
 const GLOBAL_FAIL_WINDOW_MS = 10 * 60 * 1000;
 const GLOBAL_FAIL_SLOWDOWN = 20;             // this many failures across all clients in the window slows every login down
 const REQUEST_LIMIT = { windowMs: 60 * 1000, api: 120, assets: 60 };
+const MAX_ADDRESSES = 20000;
 
 const assets = {
     '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
@@ -262,6 +263,8 @@ function start({ firstPort, telemetry, crashes, livelog, hashIp }) {
 
     function limited(ip, bucket) {
         const now = Date.now();
+        // Once the table is full, new addresses share 4096 entries
+        if (requestHits.size >= MAX_ADDRESSES && !requestHits.has(ip)) ip = '#' + hashIp(ip).slice(0, 3);
         const entry = requestHits.get(ip) || { api: [], assets: [] };
         entry[bucket] = entry[bucket].filter(t => now - t < REQUEST_LIMIT.windowMs);
         if (entry[bucket].length >= REQUEST_LIMIT[bucket]) { requestHits.set(ip, entry); return true; }

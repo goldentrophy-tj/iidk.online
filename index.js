@@ -179,6 +179,14 @@ async function initFriendDb() {
         CREATE INDEX IF NOT EXISTS idx_friend_messages_time ON friend_messages(sent_at)
     `);
 
+    await purgeOldFriends();
+    setInterval(purgeOldFriends, 24 * 60 * 60 * 1000);
+
+    await purgeFriendMessages();
+    setInterval(purgeFriendMessages, 10 * 60 * 1000);
+}
+
+async function purgeOldFriends() {
     // Delete old friend data
     const oneMonthAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
 
@@ -199,9 +207,6 @@ async function initFriendDb() {
         WHERE NOT EXISTS (SELECT 1 FROM friendships WHERE user_hash = sender AND friend_hash = receiver AND status = 'friend')
            OR NOT EXISTS (SELECT 1 FROM friendships WHERE user_hash = receiver AND friend_hash = sender AND status = 'friend')
     `).catch(error => console.error('Error while deleting messages of old friends:', error.message));
-
-    await purgeFriendMessages();
-    setInterval(purgeFriendMessages, 10 * 60 * 1000);
 }
 
 // ---- Friend messages: kept for a week so a chat can be loaded again, and so an offline friend still gets them ----
@@ -345,45 +350,8 @@ async function init() {
 
     function purgeOldTimestamps() {
         const now = Date.now();
-        const oneHour = 60 * 60 * 1000;
 
         console.log('Running hourly cleanup...');
-
-        for (const ip in voteIntervals) {
-            if (now - voteIntervals[ip] > (2 * oneHour)) {
-                delete voteIntervals[ip];
-            }
-        }
-
-        for (const ip in ttsRequestTimes) {
-            if (now - ttsRequestTimes[ip] > oneHour) {
-                delete ttsRequestTimes[ip];
-            }
-        }
-
-        for (const ip in friendFetchTimes) {
-            if (now - friendFetchTimes[ip].at(-1) > oneHour) {
-                delete friendFetchTimes[ip];
-            }
-        }
-
-        for (const ip in friendHistoryTimes) {
-            if (now - friendHistoryTimes[ip].at(-1) > oneHour) {
-                delete friendHistoryTimes[ip];
-            }
-        }
-
-        for (const ip in friendChangeTimes) {
-            if (now - friendChangeTimes[ip] > oneHour) {
-                delete friendChangeTimes[ip];
-            }
-        }
-
-        for (const ip in bannedIps) {
-            if (now - bannedIps[ip] > oneHour) {
-                delete bannedIps[ip];
-            }
-        }
 
         for (const dir in activeRooms) {
             if (now - activeRooms[dir].timestamp > (30 * 60 * 1000)) {
@@ -391,26 +359,23 @@ async function init() {
             }
         }
 
-        for (const ip in socketIntervals) {
-            if (now - socketIntervals[ip] > oneHour) {
-                delete socketIntervals[ip];
-            }
-        }
-
-        for (const ip in connectIntervals) {
-            if (now - connectIntervals[ip] > oneHour) {
-                delete connectIntervals[ip];
-            }
-        }
-
-        for (const hash in userIdLocks) {
-            if (now - userIdLocks[hash].timestamp > userIdLockTimeout) delete userIdLocks[hash];
-        }
-
         console.log('Hourly cleanup complete');
     }
 
     setInterval(purgeOldTimestamps, 60 * 60 * 1000);
+
+    const clientTables = [
+        [voteIntervals, 60 * 60 * 1000], [ttsRequestTimes, 1000], [friendFetchTimes, 60000], [friendHistoryTimes, 60000],
+        [friendChangeTimes, 1000], [bannedIps, 1800000], [socketIntervals, 2500], [connectIntervals, 10000], [userIdLocks, userIdLockTimeout]
+    ];
+    setInterval(() => {
+        const now = Date.now();
+        for (const [table, ttl] of clientTables) {
+            for (const [key, value] of table) {
+                if (now - (value.timestamp ?? [value].flat().at(-1)) >= ttl) table.delete(key);
+            }
+        }
+    }, 60000);
 
     await refreshServerData();
 
@@ -529,13 +494,26 @@ async function refreshServerData() {
     }
 }
 
-const voteIntervals = {};
-const ttsRequestTimes = {};
-const friendFetchTimes = {};
-const friendHistoryTimes = {};
-const friendChangeTimes = {};
-const bannedIps = {};
+const voteIntervals = new Map();
+const ttsRequestTimes = new Map();
+const friendFetchTimes = new Map();
+const friendHistoryTimes = new Map();
+const friendChangeTimes = new Map();
+const bannedIps = new Map();
 const activeRooms = {};
+const MAX_REMEMBERED = 50000;
+
+// A full table drops the tenth that was written the longest ago, in one go because a Map skips its deleted entries slowly
+function remember(table, key, value) {
+    table.delete(key);
+    if (table.size >= MAX_REMEMBERED) {
+        for (const oldest of table.keys()) {
+            if (table.size <= MAX_REMEMBERED * 0.9) break;
+            table.delete(oldest);
+        }
+    }
+    table.set(key, value);
+}
 
 // Older entries hold the ID as a JSON number, which JS rounds, so they only match through the same rounding
 const sameDiscord = (stored, id) => String(stored) === id || (typeof stored === 'number' && stored === Number(id));
@@ -827,7 +805,7 @@ async function getHashFromUserId(userId) {
 
     // If found, update the cache
     if (row) {
-        userDataCache.set(row.ip_hash, {
+        remember(userDataCache, row.ip_hash, {
             userid: userId,
             lastSeen: Date.now(),
             cachedAt: Date.now()
@@ -852,7 +830,7 @@ async function getUserIdFromHash(ipHash) {
 
     // If found, update the cache
     if (row) {
-        userDataCache.set(ipHash, {
+        remember(userDataCache, ipHash, {
             userid: row.userid,
             lastSeen: Date.now(),
             cachedAt: Date.now()
@@ -900,7 +878,7 @@ async function checkFriendshipCached(userHash, friendHash) {
         const isFriend = !!friendRelation;
 
         // Update the cache
-        friendRelationCache.set(cacheKey, {
+        remember(friendRelationCache, cacheKey, {
             isFriend: isFriend,
             cachedAt: Date.now()
         });
@@ -931,6 +909,12 @@ setInterval(() => {
             friendRelationCache.delete(key);
         }
     }
+
+    for (const id in recordCache) {
+        if (now - recordCache[id].timestamp > recordCacheTtl) {
+            delete recordCache[id];
+        }
+    }
 }, 60000);
 
 // What each connected client last reported: its user ID, display name and room code. Memory only,
@@ -947,7 +931,7 @@ function cleanPresence(data) {
 
 // A connection (IP hash) keeps the user ID it first reported for an hour, and cannot take an ID
 // that another connected client is using. Returns false when the report is refused.
-const userIdLocks = {};
+const userIdLocks = new Map();
 const userIdLockTimeout = 60 * 60 * 1000;
 
 // A user ID belongs to the first connection that claimed it. Another connection can only take it over
@@ -955,7 +939,7 @@ const userIdLockTimeout = 60 * 60 * 1000;
 const userIdOwnerIdle = 30 * 24 * 60 * 60 * 1000;
 
 async function setPresence(ipHash, report) {
-    const lock = userIdLocks[ipHash];
+    const lock = userIdLocks.get(ipHash);
     if (lock && Date.now() - lock.timestamp < userIdLockTimeout && lock.userid !== report.userid) return false;
     for (const [otherHash, other] of presence) {
         if (otherHash !== ipHash && other.userid === report.userid && checkOnline(otherHash)) return false;
@@ -966,14 +950,15 @@ async function setPresence(ipHash, report) {
     }
     const owner = await dbGet('SELECT ip_hash, last_seen FROM user_data WHERE userid = ? AND ip_hash != ? ORDER BY last_seen DESC LIMIT 1', [report.userid, ipHash]);
     if (owner && now - owner.last_seen < userIdOwnerIdle) return false;
-    userIdLocks[ipHash] = { userid: report.userid, timestamp: Date.now() };
+    remember(userIdLocks, ipHash, { userid: report.userid, timestamp: Date.now() });
 
     const previous = presence.get(ipHash);
-    presence.set(ipHash, report);
+    // The socket may have closed during the query, and its close handler has already run
+    if (checkOnline(ipHash)) presence.set(ipHash, report);
     if (previous && previous.userid === report.userid && previous.name === report.name) return true;
 
-    userDataCache.set(ipHash, { userid: report.userid, lastSeen: now, cachedAt: now });
-    userDataWriteQueue.push({ ipHash, userid: report.userid, lastSeen: now, nickname: report.name });
+    remember(userDataCache, ipHash, { userid: report.userid, lastSeen: now, cachedAt: now });
+    if (userDataWriteQueue.length < MAX_REMEMBERED) userDataWriteQueue.push({ ipHash, userid: report.userid, lastSeen: now, nickname: report.name });
     if (userDataWriteQueue.length >= maxUserDataQueueSize) flushUserData();
     return true;
 }
@@ -1285,7 +1270,7 @@ const installerCacheDir = require('path').join(__dirname, 'cache', 'installers')
 const installerTtl = 60 * 60 * 1000;
 const installerFetches = {};
 
-function fetchBuffer(url, redirects = 3, maxBytes = 1024 * 1024) {
+function fetchBuffer(url, redirects = 3, maxBytes = 1024 * 1024, hash = null) {
     return new Promise((resolve, reject) => {
         const request = https.get(url, { timeout: 10000 }, response => {
             if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location && redirects > 0) {
@@ -1296,7 +1281,7 @@ function fetchBuffer(url, redirects = 3, maxBytes = 1024 * 1024) {
                     reject(new Error('Refusing redirect to ' + next.host));
                     return;
                 }
-                resolve(fetchBuffer(next.href, redirects - 1, maxBytes));
+                resolve(fetchBuffer(next.href, redirects - 1, maxBytes, hash));
                 return;
             }
             if (response.statusCode !== 200) {
@@ -1309,7 +1294,7 @@ function fetchBuffer(url, redirects = 3, maxBytes = 1024 * 1024) {
             response.on('data', chunk => {
                 size += chunk.length;
                 if (size > maxBytes) { request.destroy(new Error('File is too large')); return; }
-                chunks.push(chunk);
+                if (hash) hash.update(chunk); else chunks.push(chunk);
             });
             response.on('end', () => resolve(Buffer.concat(chunks)));
             response.on('error', reject);
@@ -1366,8 +1351,8 @@ async function getReleaseHash(version, legal) {
     const asset = release && release.assets.find(entry => entry.name === name);
     if (!asset) return null;
     if (!releaseHashes.has(asset.uuid)) {
-        const hash = fetchBuffer(asset.browser_download_url, 3, releaseMaxBytes)
-            .then(data => require('crypto').createHash('sha256').update(data).digest('hex'));
+        const sha = require('crypto').createHash('sha256');
+        const hash = fetchBuffer(asset.browser_download_url, 3, releaseMaxBytes, sha).then(() => sha.digest('hex'));
         releaseHashes.set(asset.uuid, hash);
         hash.catch(() => releaseHashes.delete(asset.uuid));
     }
@@ -1379,6 +1364,7 @@ async function getReleaseHash(version, legal) {
 // cannot use up the allowance of everyone else. IPv6 addresses count per /64, since one customer holds a whole /64.
 const REQUEST_LIMITS = { windowMs: 60000, perAddress: 240 };
 const requestWindow = { start: Date.now(), addresses: new Map() };
+const MAX_ADDRESSES = 100000;
 
 function limiterKey(address) {
     if (net.isIPv6(address)) return address.split(':').slice(0, 4).join(':');
@@ -1391,7 +1377,9 @@ function requestAllowed(address) {
         requestWindow.start = now; requestWindow.addresses.clear();
     }
 
-    const key = limiterKey(address);
+    let key = limiterKey(address);
+    // Once the table is full, new addresses share 65536 counters, so nobody is pushed out and gets a fresh allowance
+    if (requestWindow.addresses.size >= MAX_ADDRESSES && !requestWindow.addresses.has(key)) key = '#' + hashIp(key).slice(0, 4);
     const count = requestWindow.addresses.get(key) || 0;
     if (count >= REQUEST_LIMITS.perAddress) return false;
     requestWindow.addresses.set(key, count + 1);
@@ -1534,10 +1522,10 @@ const server = http.createServer(async (request, response) => {
             if (!connectedIps.has(clientIp) && !connectedClients.has(ipHash)) {
                 response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
             }
-            if (voteIntervals[clientIp] && Date.now() - voteIntervals[clientIp] < (1000*(60*60))) {
+            if (Date.now() - voteIntervals.get(clientIp) < (1000*(60*60))) {
                 response.writeHead(429, { 'Content-Type': 'application/json' }).end(getVoteCounts()); return;
             }
-            voteIntervals[clientIp] = Date.now();
+            remember(voteIntervals, clientIp, Date.now());
             const { option } = await readRequestBody(request);
             const success = await addVote(option, hashIp(clientIp));
             if (success) {
@@ -1696,11 +1684,11 @@ const server = http.createServer(async (request, response) => {
             if (!connectedIps.has(clientIp) && !connectedClients.has(ipHash)) {
                 response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 400, error: "Unknown error." })); return;
             }
-            if (ttsRequestTimes[clientIp] && Date.now() - ttsRequestTimes[clientIp] < 1000) {
+            if (Date.now() - ttsRequestTimes.get(clientIp) < 1000) {
                 response.writeHead(429).end(JSON.stringify({ status: 429, error: "Too many TTS requests" }));
                 return;
             }
-            ttsRequestTimes[clientIp] = Date.now();
+            remember(ttsRequestTimes, clientIp, Date.now());
 
             if (Date.now() - ttsWindow.start >= 60000) { ttsWindow.start = Date.now(); ttsWindow.count = 0; }
             if (ttsActive >= TTS_MAX_CONCURRENT || ttsWindow.count >= TTS_PER_MINUTE) {
@@ -1725,9 +1713,13 @@ const server = http.createServer(async (request, response) => {
 
                 const outputPath = `/tmp/tts_${crypto.randomBytes(8).toString('hex')}.wav`;
 
-                await execFileAsync('flite', ['-t', text, '-o', outputPath], { timeout: 10000 });
-                const audioData = await fsp.readFile(outputPath);
-                await fsp.unlink(outputPath).catch(() => {});
+                let audioData;
+                try {
+                    await execFileAsync('flite', ['-t', text, '-o', outputPath], { timeout: 10000 });
+                    audioData = await fsp.readFile(outputPath);
+                } finally {
+                    await fsp.unlink(outputPath).catch(() => {});
+                }
 
                 response.writeHead(200, { 'Content-Type': 'audio/wav' });
                 response.end(audioData, 'binary');
@@ -1751,13 +1743,13 @@ const server = http.createServer(async (request, response) => {
         } else if (request.method === 'GET' && request.url.split('?')[0] === "/getfriends") {
             try {
                 // The menu polls every 30s, and also right after a restart or a friend action, so allow a short burst
-                const recentFetches = (friendFetchTimes[ipHash] || []).filter(time => Date.now() - time < 60000);
+                const recentFetches = (friendFetchTimes.get(ipHash) || []).filter(time => Date.now() - time < 60000);
                 if (recentFetches.length >= 5) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendFetchTimes[ipHash] = [...recentFetches, Date.now()];
+                remember(friendFetchTimes, ipHash, [...recentFetches, Date.now()]);
 
                 // The admin override may be passed in the query string. The request body is never read:
                 // a GET body can be stripped by the CDN, and waiting for it would hang the socket until
@@ -1794,13 +1786,13 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'GET' && request.url.split('?')[0] === "/friendmessages") {
             try {
-                const recentFetches = (friendHistoryTimes[ipHash] || []).filter(time => Date.now() - time < 60000);
+                const recentFetches = (friendHistoryTimes.get(ipHash) || []).filter(time => Date.now() - time < 60000);
                 if (recentFetches.length >= 20) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendHistoryTimes[ipHash] = [...recentFetches, Date.now()];
+                remember(friendHistoryTimes, ipHash, [...recentFetches, Date.now()]);
 
                 // An address can be shared or handed to someone else, so only an install's own key can read messages
                 if (ipHash === hashIp(clientIp)) {
@@ -1835,21 +1827,21 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === "/frienduser") {
             try {
-                if (friendChangeTimes[ipHash] && Date.now() - friendChangeTimes[ipHash] < 1000) {
+                if (Date.now() - friendChangeTimes.get(ipHash) < 1000) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendChangeTimes[ipHash] = Date.now();
+                remember(friendChangeTimes, ipHash, Date.now());
 
-                if (bannedIps[clientIp] && Date.now() - bannedIps[clientIp] < 1800000) {
+                if (Date.now() - bannedIps.get(clientIp) < 1800000) {
                     response.writeHead(403, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 403, error: "Unknown error." }));
                     return;
                 }
 
                 if (request.headers['user-agent'] !== 'UnityPlayer/6000.2.9f1 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)') {
-                    bannedIps[clientIp] = Date.now();
+                    remember(bannedIps, clientIp, Date.now());
                     response.writeHead(403, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 403, error: "Unknown error." }));
                     return;
@@ -1903,21 +1895,21 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === "/unfrienduser") {
             try {
-                if (friendChangeTimes[ipHash] && Date.now() - friendChangeTimes[ipHash] < 1000) {
+                if (Date.now() - friendChangeTimes.get(ipHash) < 1000) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                friendChangeTimes[ipHash] = Date.now();
+                remember(friendChangeTimes, ipHash, Date.now());
 
-                if (bannedIps[clientIp] && Date.now() - bannedIps[clientIp] < 1800000) {
+                if (Date.now() - bannedIps.get(clientIp) < 1800000) {
                     response.writeHead(403, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 403, error: "Unknown error." }));
                     return;
                 }
 
                 if (request.headers['user-agent'] !== 'UnityPlayer/6000.2.9f1 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)') {
-                    bannedIps[clientIp] = Date.now();
+                    remember(bannedIps, clientIp, Date.now());
                     response.writeHead(403, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 403, error: "Unknown error." }));
                     return;
@@ -1979,19 +1971,22 @@ const server = http.createServer(async (request, response) => {
 // A connection that dribbles its headers or body out must not be held open
 server.headersTimeout = 15000;
 server.requestTimeout = 120000;
+// Nor one that never reads its response
+server.timeout = 120000;
 
 // Messages are small JSON, and preferences or macros are the biggest thing friends send each other
-const wsServer = new ws.Server({ server: server, maxPayload: 256 * 1024 });
+const wsServer = new ws.Server({ server: server, maxPayload: 256 * 1024, closeTimeout: 5000 });
 const MAX_SOCKETS = 20000;
 // One network (an IPv4 address, or an IPv6 /64) may hold only so many sockets at once, keyed like the HTTP limiter so
 // rotating X-IIS-Key cannot mint unlimited concurrent connections from one address. Raise if large shared exits are blocked.
 const MAX_SOCKETS_PER_IP = 16;
+const MAX_UNREAD_BYTES = 1024 * 1024;
 const socketsPerKey = new Map();
-const socketIntervals = {};
+const socketIntervals = new Map();
 let connectedClients = new Map();
 // Addresses with an open socket. /vote and /tts carry no friend key, so they are matched by address
 const connectedIps = new Map();
-const connectIntervals = {};
+const connectIntervals = new Map();
 
 function checkOnline(ipHash) {
     const socket = connectedClients.get(ipHash);
@@ -2003,12 +1998,17 @@ const patreon = require('./patreon')({
     readServerData,
     addPatron,
     readRequestBody,
+    remember,
     getSecretKey: () => secretKey
 });
 
 wsServer.on('connection', (socket, request) => {
     const clientIp = realClientIp(request);
     const ipHash = identityOf(request, clientIp);
+
+    socket.on('error', (error) => {
+        console.error(`WebSocket error (${ipHash}):`, error.message);
+    });
 
     if (connectedClients.size >= MAX_SOCKETS) {
         socket.close(1013, "Server is full");
@@ -2021,7 +2021,7 @@ wsServer.on('connection', (socket, request) => {
         return;
     }
 
-    if (connectIntervals[ipHash] && Date.now() - connectIntervals[ipHash] < 10000) {
+    if (Date.now() - connectIntervals.get(ipHash) < 10000) {
         socket.close(1008, "Please wait before reconnecting to the WebSocket");
         return;
     }
@@ -2031,7 +2031,7 @@ wsServer.on('connection', (socket, request) => {
         return;
     }
 
-    connectIntervals[ipHash] = Date.now();
+    remember(connectIntervals, ipHash, Date.now());
 
     socket.isAlive = true;
     socket.on('pong', () => { socket.isAlive = true; });
@@ -2043,8 +2043,8 @@ wsServer.on('connection', (socket, request) => {
 
     socket.on('message', async message => {
         try {
-            if (socketIntervals[ipHash] && Date.now() - socketIntervals[ipHash] < 2500) return;
-            socketIntervals[ipHash] = Date.now();
+            if (Date.now() - socketIntervals.get(ipHash) < 2500) return;
+            remember(socketIntervals, ipHash, Date.now());
 
             const data = JSON.parse(message.toString());
             const command = data.command;
@@ -2147,6 +2147,8 @@ wsServer.on('connection', (socket, request) => {
             }
 
             if (payload && targetOnline) {
+                // A client that answers pings but never reads would pile up messages here
+                if (targetSocket.bufferedAmount > MAX_UNREAD_BYTES) return targetSocket.terminate();
                 targetSocket.send(JSON.stringify(payload));
             }
 
@@ -2156,17 +2158,15 @@ wsServer.on('connection', (socket, request) => {
     });
 
     socket.on('close', () => {
-        connectedClients.delete(ipHash);
-        presence.delete(ipHash);
+        if (connectedClients.get(ipHash) === socket) {
+            connectedClients.delete(ipHash);
+            presence.delete(ipHash);
+        }
         const open = (connectedIps.get(clientIp) || 1) - 1;
         if (open > 0) connectedIps.set(clientIp, open); else connectedIps.delete(clientIp);
         const openKey = (socketsPerKey.get(ipKey) || 1) - 1;
         if (openKey > 0) socketsPerKey.set(ipKey, openKey); else socketsPerKey.delete(ipKey);
         console.log(`Client disconnected: ${ipHash}`);
-    });
-
-    socket.on('error', (error) => {
-        console.error(`WebSocket error (${ipHash}):`, error.message);
     });
 });
 
