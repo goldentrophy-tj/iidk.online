@@ -2,7 +2,7 @@
 
 I apologize to future developers.
 
-Copyright (C) 2026  Goldentrophy Software
+Copyright (C) 2027  Goldentrophy Software
 https://tianjo.cc/goldentrophy/iidk.online
 
 This program is free software: you can redistribute it and/or modify
