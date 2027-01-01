@@ -68,8 +68,26 @@ db.serialize(() => {
     db.run("PRAGMA cache_size=-131072");        // 128 MB page cache
     db.run("PRAGMA mmap_size=4294967296");      // map up to 4 GB of the file through the OS page cache
     db.run("PRAGMA temp_store=MEMORY");
-    db.run("PRAGMA wal_autocheckpoint=2000");
+    // Checkpoints run on their own connection below. This is only a fallback (about 200 MB) if those stop working
+    db.run("PRAGMA wal_autocheckpoint=50000");
 });
+
+// A checkpoint on the main connection holds its mutex while the disk syncs, which can freeze the whole site for seconds
+// on a busy drive. PASSIVE never blocks readers or writers.
+const checkpointDb = new sqlite3.Database(process.env.DB_PATH || './records.db');
+let checkpointRunning = false;
+setInterval(() => {
+    if (checkpointRunning) return;
+    checkpointRunning = true;
+    const startedAt = Date.now();
+    checkpointDb.get("PRAGMA wal_checkpoint(PASSIVE)", (error, row) => {
+        checkpointRunning = false;
+        const ms = Date.now() - startedAt;
+        if (error) console.error('Checkpoint failed:', error.message);
+        else if (ms > 1000) console.log(`Slow checkpoint (${ms}ms): ${row.checkpointed} of ${row.log} pages`);
+    });
+}, Number(process.env.CHECKPOINT_INTERVAL_MS) || 240000);
+
 db.on('profile', (sql, time) => {
     if (time > 300) {
         // Literals are blanked so no user data ends up in the log
