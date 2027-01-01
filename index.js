@@ -95,6 +95,12 @@ db.on('profile', (sql, time) => {
     }
 });
 
+// Slow statistics reads get their own connection too, so other requests do not queue behind them
+const statsDb = new sqlite3.Database(process.env.DB_PATH || './records.db');
+statsDb.configure("busyTimeout", 5000);
+statsDb.run("PRAGMA query_only=ON");
+const statsAll = util.promisify(statsDb.all.bind(statsDb));
+
 let banWebhook = process.env.BANDATA_WEBHOOK_URL || ''; // Not use
 let secretKey = process.env.SECRET_KEY || '';
 let hashKey = process.env.HASH_KEY || '';
@@ -125,7 +131,7 @@ const { createTelemetry } = require('./telemetry');
 const { createCrashes } = require('./crashes');
 const { createLiveLog } = require('./livelog');
 const livelog = createLiveLog({ dbRun, dbAll });
-const telemetry = createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog });
+const telemetry = createTelemetry({ dbRun, dbAll, dbGet, statsAll, hashKey, livelog });
 const crashes = createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog });
 const installGate = require('./installGate').createInstallGate();
 let adminServer = null;

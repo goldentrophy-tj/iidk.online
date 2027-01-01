@@ -57,7 +57,7 @@ function count(value, max) {
     return Number.isInteger(value) && value >= 1 && value <= max ? value : null;
 }
 
-function createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog }) {
+function createTelemetry({ dbRun, dbAll, dbGet, statsAll, hashKey, livelog }) {
     const hits = new Map(); // ip -> timestamps
 
     async function init() {
@@ -199,13 +199,26 @@ function createTelemetry({ dbRun, dbAll, dbGet, hashKey, livelog }) {
                     });
     }
 
-    let popularCache = null, popularAt = 0;
+    let popularCache = null, popularAt = 0, popularRefresh = null;
 
-    async function popular() {
-        if (!popularCache || Date.now() - popularAt > 60 * 60 * 1000) {
-            const rows = await dbAll(`SELECT key AS k, SUM(n) AS c FROM tel_counts WHERE kind = 'active' AND day >= ? GROUP BY key ORDER BY c DESC, k LIMIT 100`, [daysAgo(30)]);
+    async function refreshPopular() {
+        try {
+            const rows = await statsAll(`SELECT key AS k, SUM(n) AS c FROM tel_counts WHERE kind = 'active' AND day >= ? GROUP BY key ORDER BY c DESC, k LIMIT 100`, [daysAgo(30)]);
             popularCache = rows.map(r => r.k);
             popularAt = Date.now();
+        } finally {
+            popularRefresh = null;
+        }
+    }
+
+    // Rebuilt once an hour. Visitors get the previous list while that runs, and only the first request after a start waits
+    async function popular() {
+        if (!popularCache || Date.now() - popularAt > 60 * 60 * 1000) {
+            if (!popularRefresh) {
+                popularRefresh = refreshPopular();
+                popularRefresh.catch(e => console.error('Popular mods refresh failed:', e.message));
+            }
+            if (!popularCache) await popularRefresh;
         }
         return popularCache;
     }
