@@ -164,6 +164,8 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
 
     // Rows saved before the signature learned managed frames get their title and signature rebuilt from the stored log, once
     async function reanalyze() {
+        // Without this index every start reads the whole table, logs included, to find out there is nothing to do
+        await dbRun('CREATE INDEX IF NOT EXISTS tel_crashes_sigv ON tel_crashes (sigv) WHERE sigv IS NULL OR sigv < 2');
         for (;;) {
             const rows = await dbAll("SELECT id, kind, log FROM tel_crashes WHERE sigv IS NULL OR sigv < 2 LIMIT 200");
             if (!rows.length) return;
@@ -239,16 +241,16 @@ function createCrashes({ dbRun, dbAll, dbGet, hashKey, livelog }) {
         const verdict = classify(report, analysis);
         const log = report.kind === 'lowfps' ? '' : analysis.text.slice(0, MAX_LOG);
         const now = new Date();
-        const result = await dbRun(`INSERT INTO tel_crashes
+        const [saved] = await dbAll(`INSERT INTO tel_crashes
             (ts, day, install, kind, version, game_version, store, mode, platform, signature, title, cause, confidence, scores, evidence,
-             uptime, fps_min, players, gamemode, hw, mem, room, modules, toggles, events, log)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             uptime, fps_min, players, gamemode, hw, mem, room, modules, toggles, events, log, sigv)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2)
+            RETURNING id`,
             [now.toISOString(), now.toISOString().slice(0, 10), report.install, report.kind, report.version, report.gameVersion, report.store, report.mode, report.platform,
                 sig, title, verdict.cause, verdict.confidence, JSON.stringify(verdict.scores), JSON.stringify(verdict.evidence),
                 report.uptime, report.fpsMin, report.room.players, report.room.gamemode, JSON.stringify(report.hw), JSON.stringify(report.mem), JSON.stringify(report.room),
                 JSON.stringify(report.modules), JSON.stringify(report.toggles), JSON.stringify(report.events), log]);
         if (livelog) {
-            const saved = await dbGet('SELECT id FROM tel_crashes WHERE install = ? AND ts = ?', [report.install, now.toISOString()]);
             await livelog.add({
                 type: report.kind, key: title, n: 1, version: report.version, gameVersion: report.gameVersion, store: report.store,
                 platform: report.platform, mode: report.mode, who: report.install.slice(0, 6), cause: verdict.cause, ref: saved ? saved.id : null

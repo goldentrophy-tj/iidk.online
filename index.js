@@ -72,7 +72,8 @@ db.serialize(() => {
 });
 db.on('profile', (sql, time) => {
     if (time > 300) {
-        console.log(`Slow SQL query (${time}ms)`);
+        // Literals are blanked so no user data ends up in the log
+        console.log(`Slow SQL query (${time}ms): ${sql.replace(/'(?:[^']|'')*'/g, '?').replace(/\s+/g, ' ').trim().slice(0, 160)}`);
     }
 });
 
@@ -475,7 +476,11 @@ async function readServerData() {
     return JSON.parse(rawData);
 }
 
+let serverDataLoaded = false, serverDataRefreshedAt = 0, serverDataTurn = 0;
+
 async function refreshServerData() {
+    const turn = ++serverDataTurn;
+    serverDataRefreshedAt = Date.now();
     try {
         const serverDataContents = await readServerData();
         if (Array.isArray(serverDataContents.patreon)) {
@@ -486,12 +491,19 @@ async function refreshServerData() {
                 await fsp.writeFile("./serverdata.json", JSON.stringify(serverDataContents, null, 2), "utf8");
             }
         }
+        if (turn !== serverDataTurn) return; // A newer refresh started meanwhile and has the newer file
         serverData = JSON.stringify(serverDataContents);
+        serverDataLoaded = true;
         console.log('Loaded server data');
     } catch (e) {
-        serverData = '{"error":"No data available"}';
-        console.log('Failed to load server data. Using defaults.');
+        console.log(`Failed to load server data. ${serverDataLoaded ? 'Keeping the last good copy.' : 'Using defaults.'}`);
     }
+}
+
+// Requests are answered from memory and never wait for the disk. Manual edits of serverdata.json are picked up in the background.
+const SERVER_DATA_MAX_AGE = 10 * 1000;
+function refreshServerDataInBackground() {
+    if (Date.now() - serverDataRefreshedAt > SERVER_DATA_MAX_AGE) refreshServerData();
 }
 
 const voteIntervals = new Map();
@@ -1465,7 +1477,7 @@ const server = http.createServer(async (request, response) => {
             const record = await getLatestRecord(uid);
             response.writeHead(200, { 'Content-Type': 'application/json' }).end(record ? JSON.stringify(record) : "{}");
         } else if (request.method === 'GET' && request.url === '/serverdata') {
-            await refreshServerData(); // Cloudflare caches this anyway, so don't worry about it
+            refreshServerDataInBackground();
             // Served through a mirror, so point the client at that mirror instead of iidk.online
             const mirror = (requestHost(request).match(/(^|\.)(iidk\.(?:space|gay))$/) || [])[2];
             const body = mirror ? serverData.replace(/iidk\.online/g, mirror) : serverData;

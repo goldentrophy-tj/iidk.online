@@ -54,6 +54,19 @@ function createLiveLog({ dbRun, dbAll }) {
         } catch (e) { console.error('Log write failed:', e.message); }
     }
 
+    // The filter lists need a full read of the table and hardly ever change, so the live poll does not repeat it every time
+    let filters = null, filtersAt = 0;
+    async function filterLists() {
+        if (!filters || Date.now() - filtersAt > 5 * 60 * 1000) {
+            filtersAt = Date.now();
+            filters = Promise.all([
+                dbAll('SELECT DISTINCT version AS k FROM tel_log WHERE version != \'\' ORDER BY version DESC LIMIT 30'),
+                dbAll('SELECT DISTINCT game_version AS k FROM tel_log WHERE game_version != \'\' ORDER BY game_version DESC LIMIT 30')
+            ]).catch(e => { filters = null; throw e; });
+        }
+        return filters;
+    }
+
     // after > 0: everything newer than that id, oldest first (the live poll). Otherwise the latest `limit` rows, also oldest first.
     async function query({ after, limit, type, version, game, search }) {
         after = Math.max(parseInt(after, 10) || 0, 0);
@@ -74,9 +87,8 @@ function createLiveLog({ dbRun, dbAll }) {
             ? await dbAll(`SELECT * FROM tel_log ${clause} ORDER BY id ASC LIMIT ?`, [...args, limit])
             : (await dbAll(`SELECT * FROM tel_log ${clause} ORDER BY id DESC LIMIT ?`, [...args, limit])).reverse();
 
-        const [versions, games, last] = await Promise.all([
-            dbAll('SELECT DISTINCT version AS k FROM tel_log WHERE version != \'\' ORDER BY version DESC LIMIT 30'),
-            dbAll('SELECT DISTINCT game_version AS k FROM tel_log WHERE game_version != \'\' ORDER BY game_version DESC LIMIT 30'),
+        const [[versions, games], last] = await Promise.all([
+            filterLists(),
             dbAll('SELECT MAX(id) AS id FROM tel_log')
         ]);
 
