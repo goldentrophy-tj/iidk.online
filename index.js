@@ -393,7 +393,8 @@ async function init() {
 
     const clientTables = [
         [voteIntervals, 60 * 60 * 1000], [ttsRequestTimes, 1000], [friendFetchTimes, 60000], [friendHistoryTimes, 60000],
-        [friendChangeTimes, 1000], [bannedIps, 1800000], [socketIntervals, 2500], [connectIntervals, 10000], [userIdLocks, userIdLockTimeout]
+        [friendChangeTimes, 1000], [bannedIps, 1800000], [socketIntervals, 2500], [connectIntervals, 10000], [userIdLocks, userIdLockTimeout],
+        [calls.ringTimes, calls.RING_WINDOW_MS]
     ];
     setInterval(() => {
         const now = Date.now();
@@ -1204,6 +1205,7 @@ async function removeFriend(requesterHash, targetHash) {
 
         await dbRun("COMMIT");
         invalidateFriendCache(requesterHash, targetHash);
+        calls.unfriended(requesterHash, targetHash);
 
         return { success: true };
     } catch (error) {
@@ -2040,6 +2042,13 @@ const patreon = require('./patreon')({
     getSecretKey: () => secretKey
 });
 
+const calls = require('./calls')({
+    connectedClients,
+    areFriends: async (a, b) => await checkFriendshipCached(a, b) && await checkFriendshipCached(b, a),
+    nameOf: hash => presence.get(hash)?.name,
+    remember
+});
+
 wsServer.on('connection', (socket, request) => {
     const clientIp = realClientIp(request);
     const ipHash = identityOf(request, clientIp);
@@ -2098,7 +2107,8 @@ wsServer.on('connection', (socket, request) => {
         }, Math.max(0, presenceAt + 2500 - Date.now()));
     };
 
-    socket.on('message', async message => {
+    socket.on('message', async (message, isBinary) => {
+        if (isBinary) return calls.audio(socket, message);
         try {
             const tooSoon = Date.now() - socketIntervals.get(ipHash) < 2500;
             if (tooSoon && message.length > 1024) return;
@@ -2107,7 +2117,14 @@ wsServer.on('connection', (socket, request) => {
             const command = data.command;
 
             if (command === "presence") {
+                // Menus from before calls do not send this
+                if (typeof data.calls === 'boolean') socket.canCall = data.calls;
                 queuePresence(data);
+                return;
+            }
+
+            if (typeof command === 'string' && command.startsWith('call')) {
+                await calls.command(ipHash, socket, data);
                 return;
             }
 
@@ -2222,6 +2239,7 @@ wsServer.on('connection', (socket, request) => {
             connectedClients.delete(ipHash);
             presence.delete(ipHash);
         }
+        calls.closed(ipHash, socket);
         const open = (connectedIps.get(clientIp) || 1) - 1;
         if (open > 0) connectedIps.set(clientIp, open); else connectedIps.delete(clientIp);
         const openKey = (socketsPerKey.get(ipKey) || 1) - 1;
