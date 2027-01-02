@@ -88,6 +88,17 @@ async function run() {
     assert.equal((await seen()).currentRoom, 'CUSTOM');
     assert.equal((await seen()).currentUserID, a.id);
 
+    // Friend requests on custom servers: to the other ID, from someone who reconnected with one, and a few quickly after each other
+    const list = async who => (await (await fetch(api + '/getfriends', { headers: { 'X-Iis-Key': who.key } })).json());
+    assert.equal(await c.post('/frienduser', 'ABCDEF0123456789'), 200);
+    assert(a.hash in (await list(c)).outgoing && c.hash in (await list(a)).incoming);
+    c.socket.close(); c.id = 'FEDCBA9876543210'; await c.connect(); await sleep(2700);
+    const quick = (route, uid) => fetch(api + route, { method: 'POST', headers: { 'X-Iis-Key': c.key, 'User-Agent': agent }, body: JSON.stringify({ uid }) }).then(r => r.status);
+    assert.equal(await quick('/unfrienduser', a.hash), 200);
+    for (let i = 0; i < 4; i++) assert.equal(await quick('/frienduser', 'AAAAAAAAAAAAAA' + i), 200);
+    for (let i = 0; i < 24; i++) await quick('/unfrienduser', 'f'.repeat(64));
+    assert.equal(await quick('/frienduser', 'BBBBBBBBBBBBBB'), 429);
+
     // Live, without the new field (old menus) and with it
     await a.say(b, 'secret hello');
     const { id, time, ...old } = b.got[0];

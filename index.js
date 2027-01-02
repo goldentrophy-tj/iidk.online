@@ -393,7 +393,7 @@ async function init() {
 
     const clientTables = [
         [voteIntervals, 60 * 60 * 1000], [ttsRequestTimes, 1000], [friendFetchTimes, 60000], [friendHistoryTimes, 60000],
-        [friendChangeTimes, 1000], [bannedIps, 1800000], [socketIntervals, 2500], [connectIntervals, 10000], [userIdLocks, userIdLockTimeout],
+        [friendChangeTimes, 60000], [bannedIps, 1800000], [socketIntervals, 2500], [connectIntervals, 10000], [userIdLocks, userIdLockTimeout],
         [calls.ringTimes, calls.RING_WINDOW_MS]
     ];
     setInterval(() => {
@@ -969,7 +969,8 @@ function cleanPresence(data) {
 }
 
 // A connection (IP hash) keeps the user ID it first reported for an hour, and cannot take an ID
-// that another connected client is using. Returns false when the report is refused.
+// that another connected client is using. Returns false when the report is refused,
+// or 'second' when the ID is free and only the hour is in the way, like on custom servers.
 const userIdLocks = new Map();
 const userIdLockTimeout = 60 * 60 * 1000;
 
@@ -978,8 +979,6 @@ const userIdLockTimeout = 60 * 60 * 1000;
 const userIdOwnerIdle = 30 * 24 * 60 * 60 * 1000;
 
 async function setPresence(ipHash, report) {
-    const lock = userIdLocks.get(ipHash);
-    if (lock && Date.now() - lock.timestamp < userIdLockTimeout && lock.userid !== report.userid) return false;
     for (const [otherHash, other] of presence) {
         if (otherHash !== ipHash && other.userid === report.userid && checkOnline(otherHash)) return false;
     }
@@ -989,6 +988,8 @@ async function setPresence(ipHash, report) {
     }
     const owner = await dbGet('SELECT ip_hash, last_seen FROM user_data WHERE userid = ? AND ip_hash != ? ORDER BY last_seen DESC LIMIT 1', [report.userid, ipHash]);
     if (owner && now - owner.last_seen < userIdOwnerIdle) return false;
+    const lock = userIdLocks.get(ipHash);
+    if (lock && now - lock.timestamp < userIdLockTimeout && lock.userid !== report.userid) return 'second';
     remember(userIdLocks, ipHash, { userid: report.userid, timestamp: Date.now() });
 
     const previous = presence.get(ipHash);
@@ -1000,6 +1001,12 @@ async function setPresence(ipHash, report) {
     if (userDataWriteQueue.length < MAX_REMEMBERED) userDataWriteQueue.push({ ipHash, userid: report.userid, lastSeen: now, nickname: report.name });
     if (userDataWriteQueue.length >= maxUserDataQueueSize) flushUserData();
     return true;
+}
+
+// Who is connected with this ID without owning it. Nobody when two say it is theirs.
+function hashFromSecondId(userId) {
+    const found = [...presence].filter(([ipHash, report]) => report.second === userId && checkOnline(ipHash));
+    return found.length === 1 ? found[0][0] : null;
 }
 
 async function getFriendData(ipHash) {
@@ -1078,7 +1085,7 @@ async function sendFriendRequest(requesterHash, targetUserId) {
         return { success: false, error: "Unknown error." };
     }
 
-    const realHash = await getHashFromUserId(targetUserId);
+    const realHash = await getHashFromUserId(targetUserId) || hashFromSecondId(targetUserId);
     const targetHash = realHash || placeholderHash(targetUserId);
 
     if (targetHash === requesterHash) {
@@ -1867,12 +1874,13 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === "/frienduser") {
             try {
-                if (Date.now() - friendChangeTimes.get(ipHash) < 1000) {
+                const recentChanges = (friendChangeTimes.get(ipHash) || []).filter(time => Date.now() - time < 60000);
+                if (recentChanges.length >= 30) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                remember(friendChangeTimes, ipHash, Date.now());
+                remember(friendChangeTimes, ipHash, [...recentChanges, Date.now()]);
 
                 if (Date.now() - bannedIps.get(clientIp) < 1800000) {
                     response.writeHead(403, { 'Content-Type': 'application/json' })
@@ -1888,9 +1896,9 @@ const server = http.createServer(async (request, response) => {
                 }
 
                 // Only a connected client that has reported its presence, which the menu does on connect
-                if (!checkOnline(ipHash) || !presence.get(ipHash)?.userid) {
+                if (!checkOnline(ipHash) || !presence.has(ipHash)) {
                     response.writeHead(400, { 'Content-Type': 'application/json' })
-                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                        .end(JSON.stringify({ status: 400, error: "You are not connected to the friends server yet. Try again in a few seconds." }));
                     return;
                 }
 
@@ -1935,12 +1943,13 @@ const server = http.createServer(async (request, response) => {
             }
         } else if (request.method === 'POST' && request.url === "/unfrienduser") {
             try {
-                if (Date.now() - friendChangeTimes.get(ipHash) < 1000) {
+                const recentChanges = (friendChangeTimes.get(ipHash) || []).filter(time => Date.now() - time < 60000);
+                if (recentChanges.length >= 30) {
                     response.writeHead(429, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 429, error: "Too many requests." }));
                     return;
                 }
-                remember(friendChangeTimes, ipHash, Date.now());
+                remember(friendChangeTimes, ipHash, [...recentChanges, Date.now()]);
 
                 if (Date.now() - bannedIps.get(clientIp) < 1800000) {
                     response.writeHead(403, { 'Content-Type': 'application/json' })
@@ -1955,9 +1964,9 @@ const server = http.createServer(async (request, response) => {
                     return;
                 }
 
-                if (!checkOnline(ipHash) || !presence.get(ipHash)?.userid) {
+                if (!checkOnline(ipHash) || !presence.has(ipHash)) {
                     response.writeHead(400, { 'Content-Type': 'application/json' })
-                        .end(JSON.stringify({ status: 400, error: "Unknown error." }));
+                        .end(JSON.stringify({ status: 400, error: "You are not connected to the friends server yet. Try again in a few seconds." }));
                     return;
                 }
 
@@ -2098,9 +2107,12 @@ wsServer.on('connection', (socket, request) => {
             try {
                 const report = cleanPresence(newestPresence);
                 if (!report) console.log(`Refused presence from ${ipHash}`);
-                else if (!await setPresence(ipHash, report) && connectedClients.get(ipHash) === socket)
+                else {
+                    const claimed = await setPresence(ipHash, report);
                     // The ID is not theirs to claim, which also happens when switching to custom servers. Friends still see the name and room
-                    presence.set(ipHash, { ...report, userid: presence.get(ipHash)?.userid ?? null });
+                    if (claimed !== true && connectedClients.get(ipHash) === socket)
+                        presence.set(ipHash, { ...report, userid: presence.get(ipHash)?.userid ?? null, second: claimed === 'second' ? report.userid : null });
+                }
             } catch (error) {
                 console.error('Error while saving presence:', error.message);
             }
