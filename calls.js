@@ -12,16 +12,23 @@ const RING_WINDOW_MS = 120000;
 const RINGS_PER_CALLER = 12;
 const RINGS_PER_PAIR = 4;
 
-// Audio: [kind, slot, sequence (2 bytes), opus]. The menu sends 25 frames of about 120 bytes a second while someone talks
+// Audio: [kind, slot, sequence (2 bytes), opus]. The menu sends 12.5 frames of about 150 bytes a second while someone talks,
+// with how loud it is in place of the slot. The first menus with calls send 25 of about 120 bytes, with a 0 there
 const HEADER = 4;
-const MAX_FRAME = 400;
-const FRAMES_PER_SECOND = 30, FRAME_BURST = 30;
-const BYTES_PER_SECOND = 5000, BYTE_BURST = 8000;
+const MAX_FRAME = 300;
+const FRAMES_PER_SECOND = 30, FRAME_BURST = 20;
+const BYTES_PER_SECOND = 3500, BYTE_BURST = 4500;
+// Nobody follows more than this many people at once, so the quieter ones are not passed on
+const MAX_HEARD = 3;
+const LOUDER = 6; // Decibels it takes to replace someone
+const USUAL_LOUDNESS = 70;
+const PAUSE_MS = 300;
+const COLOR_MS = Number(process.env.CALL_COLOR_MS) || 5000;
 // More than this unsent means the receiver is behind, and old audio is worth nothing
-const MAX_UNSENT = 8192;
+const MAX_UNSENT = 4096;
 // Everything calls may send out, so they can never use up the connection the rest of the server needs
-const TOTAL_BYTES_PER_SECOND = 1000000;
-const FRAME_OVERHEAD = 60;
+const TOTAL_BYTES_PER_SECOND = 500000;
+const FRAME_OVERHEAD = 66;
 const MAX_REFUSED = 100;
 
 const BINARY = { binary: true };
@@ -63,6 +70,8 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
 
     // Who is in the call, without their hashes: they do not all have to be friends with each other
     function broadcast(call) {
+        clearTimeout(call.colorTimer);
+        call.colorTimer = null;
         const members = [...call.seats.values()].map(seat => ({ slot: seat.slot, key: seat.key, name: seat.name = nameOf(seat.hash) || seat.name, color: seat.color, away: !seat.socket }));
         for (const seat of call.seats.values())
             send(seat.hash, { command: 'callstate', call: call.id, you: seat.slot, ringing: call.rings.size, members });
@@ -73,6 +82,7 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
         if (!calls.has(call.id)) return;
         if (call.seats.size > 1 || (call.seats.size === 1 && call.rings.size > 0)) return broadcast(call);
         calls.delete(call.id);
+        clearTimeout(call.colorTimer);
         for (const seat of call.seats.values()) removeSeat(seat);
     }
 
@@ -82,7 +92,7 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
         while (taken.has(slot)) slot = (slot + 1) % CALL_SIZE;
         call.nextSlot = (slot + 1) % CALL_SIZE;
         const seat = {
-            call, hash, socket, slot, inviter, key: ++call.joins, name: nameOf(hash) || '', color: cleanColor(color), timer: null,
+            call, hash, socket, slot, inviter, key: ++call.joins, name: nameOf(hash) || '', color: cleanColor(color), timer: null, heard: false, loudness: 0, talkedAt: 0,
             frames: createBucket(FRAMES_PER_SECOND, FRAME_BURST), bytes: createBucket(BYTES_PER_SECOND, BYTE_BURST)
         };
         call.seats.set(hash, seat);
@@ -165,7 +175,7 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
 
         if (!call) {
             if (calls.size >= MAX_CALLS) return reply('crowded');
-            call = { id: crypto.randomBytes(8).toString('hex'), seats: new Map(), rings: new Map(), joins: 0, nextSlot: 0 };
+            call = { id: crypto.randomBytes(8).toString('hex'), seats: new Map(), rings: new Map(), joins: 0, nextSlot: 0, colorTimer: null };
             calls.set(call.id, call);
             sit(call, hash, socket, data.color, null);
         }
@@ -204,9 +214,11 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
                 socket.callTurn = (socket.callTurn || 0) + 1;
                 return leave(hash);
             case 'callcolor':
-                if (!seat) return;
+                if (!seat || seat.color === cleanColor(data.color)) return;
                 seat.color = cleanColor(data.color);
-                return broadcast(seat.call);
+                // Some colors never stop changing, and every change goes to everyone
+                seat.call.colorTimer ??= setTimeout(broadcast, COLOR_MS, seat.call);
+                return;
             case 'callrejoin':
                 if (!seat || seat.call.id !== data.call) return send(hash, { command: 'callover', call: String(data.call).slice(0, 16) });
                 clearTimeout(seat.timer);
@@ -214,6 +226,28 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
                 socket.callSeat = seat;
                 return broadcast(seat.call);
         }
+    }
+
+    function isHeard(seat, frame) {
+        const now = Date.now();
+        const loudness = Math.min(frame[1] || USUAL_LOUDNESS, 100);
+        if (now - seat.talkedAt > PAUSE_MS) {
+            seat.heard = false;
+            seat.loudness = loudness;
+        }
+        seat.loudness += (loudness - seat.loudness) * 0.3;
+        seat.talkedAt = now;
+
+        if (!seat.heard) {
+            const others = [...seat.call.seats.values()].filter(other => other.heard && now - other.talkedAt <= PAUSE_MS);
+            if (others.length >= MAX_HEARD) {
+                const quietest = others.reduce((a, b) => b.loudness < a.loudness ? b : a);
+                if (seat.loudness < quietest.loudness + LOUDER) return false;
+                quietest.heard = false;
+            }
+        }
+        seat.heard = frame[0] === 1;
+        return true;
     }
 
     // Runs for every audio frame, so nothing is parsed or looked up before the cheap checks are done
@@ -227,6 +261,7 @@ module.exports = ({ connectedClients, areFriends, nameOf, remember }) => {
             return;
         }
 
+        if (!isHeard(seat, frame)) return;
         frame[1] = seat.slot;
         for (const other of seat.call.seats.values())
             if (other !== seat && other.socket?.readyState === ws.OPEN && other.socket.bufferedAmount < MAX_UNSENT && totalBytes(frame.length + FRAME_OVERHEAD))

@@ -11,7 +11,7 @@ const dbPath = path.join(dir, 'test.db');
 const port = 18580, api = `http://127.0.0.1:${port}`;
 const hashKey = 'k'.repeat(64);
 const agent = 'UnityPlayer/6000.2.9f1 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)';
-const RING_MS = 1500, AWAY_MS = 12500;
+const RING_MS = 1500, AWAY_MS = 12500, COLOR_MS = 400;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // A copy outside the repository: it cannot pull updates, and it never sees the real .env, keys or records.db
@@ -24,7 +24,7 @@ let server, log = '';
 async function start() {
     const env = {
         ...process.env, NODE_PATH: process.env.NODE_PATH || path.join(root, 'node_modules'), DB_PATH: dbPath, PORT: String(port), DOMAINS_PORT: String(port + 50),
-        HASH_KEY: hashKey, CALL_RING_MS: String(RING_MS), CALL_AWAY_MS: String(AWAY_MS)
+        HASH_KEY: hashKey, CALL_RING_MS: String(RING_MS), CALL_AWAY_MS: String(AWAY_MS), CALL_COLOR_MS: String(COLOR_MS)
     };
     server = spawn(process.execPath, ['index.js'], { cwd: dir, env });
     for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { log += chunk; });
@@ -60,9 +60,9 @@ class Client {
     send(data) { this.socket.send(JSON.stringify(data)); }
     call(target) { this.send({ command: 'call', target: target.hash, color: 'FF8800' }); }
     accept(call) { this.send({ command: 'callaccept', call, color: '00ff00' }); }
-    talk(sequence = 0, size = 124, kind = 1) {
+    talk(sequence = 0, size = 150, kind = 1, loudness = 70) {
         const frame = Buffer.alloc(size, 7);
-        frame[0] = kind; frame[1] = 99; frame.writeUInt16LE(sequence, 2);
+        frame[0] = kind; frame[1] = loudness; frame.writeUInt16LE(sequence, 2);
         this.socket.send(frame);
     }
     async next(command, test = () => true) {
@@ -100,8 +100,47 @@ async function checkSlowReader() {
     for (const socket of [a, b, c]) { connectedClients.delete(socket.hash); await calls.command(socket.hash, socket, { command: 'callleave' }); }
 }
 
+// With fake sockets too, because only the order and the volume matter here
+async function checkTalkers() {
+    const connectedClients = new Map(), names = '01234567';
+    const calls = require('../calls')({ connectedClients, areFriends: async () => true, nameOf: () => 'x', remember: (table, key, value) => table.set(key, value) });
+    const people = [...names].map(letter => {
+        const socket = { hash: letter.repeat(64), readyState: WebSocket.OPEN, bufferedAmount: 0, canCall: true, heard: [], send(data) { if (Buffer.isBuffer(data)) this.heard.push(data[4]); else this.last = JSON.parse(data); } };
+        connectedClients.set(socket.hash, socket);
+        return socket;
+    });
+    // Ringing too often has its own limit, so everyone calls the next one
+    for (let i = 1; i < people.length; i++) {
+        people[i - 1].callCommands = people[i].callCommands = () => true;
+        await calls.command(people[i - 1].hash, people[i - 1], { command: 'call', target: people[i].hash });
+        await calls.command(people[i].hash, people[i], { command: 'callaccept', call: people[i].last.call });
+    }
+    const talk = (person, loudness, kind = 1) => calls.audio(people[person], Buffer.from([kind, loudness, 0, 0, person, 1, 1]));
+    const listener = people[7];
+    const heard = () => listener.heard.splice(0).join('');
+
+    for (let person = 0; person < 7; person++) talk(person, 70);
+    assert.equal(heard(), '012');
+    talk(3, 72); talk(0, 70);
+    assert.equal(heard(), '0');
+    // Louder takes the place of the quietest one, a click of it does not
+    talk(1, 69); talk(3, 80); talk(3, 80); talk(3, 80); talk(1, 69); talk(0, 70);
+    assert.equal(heard(), '130');
+    // The end of a sentence makes room, and so does just stopping
+    talk(0, 70, 2); talk(4, 50);
+    assert.equal(heard(), '04');
+    talk(5, 50);
+    assert.equal(heard(), '');
+    await sleep(350);
+    talk(5, 50); talk(6, 50); talk(1, 0); talk(0, 50);
+    assert.equal(heard(), '561');
+    assert.deepEqual(people[5].heard.filter(person => person === 5), []);
+    for (const person of people) await calls.command(person.hash, person, { command: 'callleave' });
+}
+
 async function run() {
     await checkSlowReader();
+    await checkTalkers();
     await start();
     const names = ['ann', 'bob', 'cat', 'dan', 'eve', 'fay', 'gus', 'hal', 'ivy', 'old'];
     const all = names.map(name => new Client(name));
@@ -136,7 +175,7 @@ async function run() {
     assert.equal(a.audio.length + b.audio.length + c.audio.length, 0);
     a.talk(513); b.talk(5, 50, 2);
     await sleep(150);
-    const expected = Buffer.alloc(124, 7); expected[0] = 1; expected[1] = state.members[0].slot; expected.writeUInt16LE(513, 2);
+    const expected = Buffer.alloc(150, 7); expected[0] = 1; expected[1] = state.members[0].slot; expected.writeUInt16LE(513, 2);
     assert(b.audio.length === 1 && b.audio[0].equals(expected));
     assert(a.audio.length === 1 && a.audio[0][1] === state.you && a.audio[0][0] === 2);
     a.audio = []; b.audio = [];
@@ -145,6 +184,13 @@ async function run() {
     c.call(b); await c.reply('busy');
     b.send({ command: 'callcolor', color: '<script>' });
     assert.equal((await a.next('callstate')).members[1].color, 'ffffff');
+
+    // Colors that never stop changing are not sent every time, and the last one still arrives
+    a.got = [];
+    for (let i = 0; i < 3; i++) { b.send({ command: 'callcolor', color: '00000' + i }); await sleep(20); }
+    await sleep(COLOR_MS + 100);
+    assert.deepEqual(a.got.filter(m => m.command === 'callstate').map(m => m.members[1].color), ['000002']);
+    await sleep(3000);
     await join(b, c, [a, b, c]);
     d.talk(1); c.talk(1);
     await sleep(150);
@@ -152,18 +198,18 @@ async function run() {
 
     // Sizes that are not audio, and more frames than talking makes
     b.audio = [];
-    a.talk(1, 401); a.talk(1, 4); a.talk(1, 0 + 5, 3);
+    a.talk(1, 301); a.talk(1, 4); a.talk(1, 0 + 5, 3);
     await sleep(100);
     assert.equal(b.audio.length, 0);
     for (let i = 0; i < 80; i++) a.talk(i);
     await sleep(300);
-    assert(b.audio.length >= 25 && b.audio.length <= 45, `${b.audio.length} of 80 frames`);
+    assert(b.audio.length >= 18 && b.audio.length <= 35, `${b.audio.length} of 80 frames`);
     assert.equal(a.socket.readyState, WebSocket.OPEN);
     await sleep(1200);
     b.audio = [];
-    for (let i = 0; i < 50; i++) a.talk(i, 400);
+    for (let i = 0; i < 50; i++) a.talk(i, 300);
     await sleep(300);
-    assert(b.audio.length >= 15 && b.audio.length <= 25, `${b.audio.length} of 50 big frames`);
+    assert(b.audio.length >= 12 && b.audio.length <= 20, `${b.audio.length} of 50 big frames`);
 
     // Unfriending takes out who was invited by the other one, the rest goes on
     await sleep(1000);
@@ -228,7 +274,7 @@ async function run() {
     assert(b.got.filter(m => m.reason === 'limit').length >= 2);
     a.got = [];
 
-    // Eight people, all talking: what a full call costs, and a ninth does not fit
+    // Eight people, all talking: three of them are heard, what that costs, and a ninth does not fit
     await sleep(4000);
     const host = c;
     await sql(`DELETE FROM friendships`);
@@ -242,17 +288,25 @@ async function run() {
     }
     old.presence(true); host.call(old); await host.reply('full');
     for (const client of group) client.audio = [];
-    for (let i = 0; i < 50; i++) { for (const client of group) client.talk(i); await sleep(40); }
-    await sleep(200);
-    const received = group.reduce((sum, client) => sum + client.audio.length, 0);
-    assert(received > 50 * 8 * 7 * 0.9, `${received} frames`);
+    const bytesIn = () => group.reduce((sum, client) => sum + client.socket._socket.bytesRead, 0);
+    const costs = [];
+    for (const talking of [1, 8]) {
+        await sleep(400);
+        const before = bytesIn();
+        for (const client of group) client.audio = [];
+        for (let i = 0; i < 25; i++) { for (const client of group.slice(0, talking)) client.talk(i); await sleep(80); }
+        await sleep(200);
+        const received = group.reduce((sum, client) => sum + client.audio.length, 0), frames = 25 * Math.min(talking, 3) * 7;
+        assert(received > frames * 0.9 && received <= frames, `${received} of ${frames} frames`);
+        costs.push((bytesIn() - before) / 25 * 12.5 / 1000);
+    }
 
     // Someone who stops reading gets old audio dropped instead of queued, and the others notice nothing
     const slow = group[1], other = group[2];
     slow.socket._socket.pause();
     const before = other.audio.length;
-    for (let i = 0; i < 100; i++) { for (const client of group) if (client !== slow) client.talk(i, 200); await sleep(40); }
-    assert(other.audio.length - before > 100 * 6 * 0.9);
+    for (let i = 0; i < 100; i++) { for (const client of group) if (client !== slow) client.talk(i, 130); await sleep(40); }
+    assert(other.audio.length - before > 100 * 2 * 0.9);
     slow.socket._socket.resume();
 
     // A stream of audio without a call ends the connection
@@ -263,9 +317,7 @@ async function run() {
     assert.equal((await fetch(api + '/usercount')).status, 200);
     assert(!log.includes('Invalid command'), log);
 
-    const wire = 124 + 2 + 40;
-    for (const people of [2, 8])
-        console.log(`${people} people: ${(people - 1) * 25 * wire / 1000} KB/s out with one talking, ${people * (people - 1) * 25 * wire / 1000} KB/s with everyone talking at once`);
+    console.log(`8 people: ${costs[0].toFixed(1)} KB/s out with one talking, ${costs[1].toFixed(1)} KB/s with everyone talking at once, before TLS and TCP/IP`);
 }
 
 run().then(() => console.log('Voice calls: all checks passed'), error => {
