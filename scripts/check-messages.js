@@ -99,6 +99,41 @@ async function run() {
     for (let i = 0; i < 24; i++) await quick('/unfrienduser', 'f'.repeat(64));
     assert.equal(await quick('/frienduser', 'BBBBBBBBBBBBBB'), 429);
 
+    // Images only go through after a yes, once, and only between friends
+    const last = (who, command) => who.got.filter(m => m.command === command).pop();
+    const quickly = async (who, data) => { who.socket.send(JSON.stringify(data)); await sleep(150); };
+    const jpg = '/9j/' + 'A'.repeat(160000), pictureId = n => 'picture0' + n;
+    await quickly(a, { command: 'imageoffer', target: b.hash, id: pictureId(1) });
+    assert.equal(last(a, 'imagereply').reason, 'old');
+    for (const who of [a, b, c]) who.socket.send(JSON.stringify({ command: 'presence', userid: who.id, name: who.name, room: '', images: true }));
+    await sleep(300);
+    await quickly(a, { command: 'imageoffer', target: b.hash, id: pictureId(2) });
+    assert.equal(last(b, 'imageoffer').from, a.hash);
+    await quickly(a, { command: 'image', target: b.hash, id: pictureId(2), data: jpg });
+    await quickly(c, { command: 'imageanswer', target: a.hash, id: pictureId(2), accept: true });
+    await quickly(a, { command: 'image', target: b.hash, id: pictureId(2), data: jpg });
+    assert.equal(last(b, 'image'), undefined);
+    await quickly(b, { command: 'imageanswer', target: a.hash, id: pictureId(2), accept: true });
+    assert.equal(last(a, 'imagereply').reason, 'accepted');
+    await quickly(a, { command: 'presence', userid: a.id, name: a.name, room: '', images: true });
+    for (let i = 0; i < 2; i++) await quickly(a, { command: 'image', target: b.hash, id: pictureId(2), data: jpg });
+    assert.equal(b.got.filter(m => m.command === 'image').length, 1);
+    assert.equal(last(b, 'image').data, jpg);
+    assert.equal(last(a, 'imagereply').reason, 'sent');
+    await quickly(a, { command: 'imageoffer', target: b.hash, id: pictureId(3) });
+    await quickly(b, { command: 'imageanswer', target: a.hash, id: pictureId(3), accept: false });
+    assert.equal(last(a, 'imagereply').reason, 'declined');
+    await quickly(a, { command: 'imageoffer', target: b.hash, id: pictureId(4) });
+    await quickly(b, { command: 'imageanswer', target: a.hash, id: pictureId(4), accept: true });
+    await quickly(a, { command: 'image', target: b.hash, id: pictureId(4), data: '<script>' });
+    assert.equal(last(a, 'imagereply').reason, 'failed');
+    await quickly(c, { command: 'imageoffer', target: b.hash, id: pictureId(5) });
+    assert.equal(last(c, 'imagereply').reason, 'notfriends');
+    for (let i = 5; i < 9; i++) await quickly(a, { command: 'imageoffer', target: b.hash, id: pictureId(i) });
+    assert.equal(last(a, 'imagereply').reason, 'limit');
+    for (const who of [a, b, c]) who.got = who.got.filter(m => !m.command.startsWith('image'));
+
+
     // Live, without the new field (old menus) and with it
     await a.say(b, 'secret hello');
     const { id, time, ...old } = b.got[0];

@@ -2058,6 +2058,12 @@ const calls = require('./calls')({
     remember
 });
 
+const images = require('./images')({
+    connectedClients,
+    areFriends: async (a, b) => await checkFriendshipCached(a, b) && await checkFriendshipCached(b, a),
+    remember
+});
+
 wsServer.on('connection', (socket, request) => {
     const clientIp = realClientIp(request);
     const ipHash = identityOf(request, clientIp);
@@ -2123,7 +2129,7 @@ wsServer.on('connection', (socket, request) => {
         if (isBinary) return calls.audio(socket, message);
         try {
             const tooSoon = Date.now() - socketIntervals.get(ipHash) < 2500;
-            if (tooSoon && message.length > 1024) return;
+            if (tooSoon && message.length > 1024 && !images.expects(ipHash)) return;
 
             const data = JSON.parse(message.toString());
             const command = data.command;
@@ -2131,12 +2137,18 @@ wsServer.on('connection', (socket, request) => {
             if (command === "presence") {
                 // Menus from before calls do not send this
                 if (typeof data.calls === 'boolean') socket.canCall = data.calls;
+                if (typeof data.images === 'boolean') socket.canImages = data.images;
                 queuePresence(data);
                 return;
             }
 
             if (typeof command === 'string' && command.startsWith('call')) {
                 await calls.command(ipHash, socket, data);
+                return;
+            }
+
+            if (typeof command === 'string' && command.startsWith('image')) {
+                await images.command(ipHash, data);
                 return;
             }
 
@@ -2250,6 +2262,7 @@ wsServer.on('connection', (socket, request) => {
         if (connectedClients.get(ipHash) === socket) {
             connectedClients.delete(ipHash);
             presence.delete(ipHash);
+            images.closed(ipHash);
         }
         calls.closed(ipHash, socket);
         const open = (connectedIps.get(clientIp) || 1) - 1;
