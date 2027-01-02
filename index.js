@@ -1886,7 +1886,7 @@ const server = http.createServer(async (request, response) => {
                 }
 
                 // Only a connected client that has reported its presence, which the menu does on connect
-                if (!checkOnline(ipHash) || !presence.has(ipHash)) {
+                if (!checkOnline(ipHash) || !presence.get(ipHash)?.userid) {
                     response.writeHead(400, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 400, error: "Unknown error." }));
                     return;
@@ -1953,7 +1953,7 @@ const server = http.createServer(async (request, response) => {
                     return;
                 }
 
-                if (!checkOnline(ipHash) || !presence.has(ipHash)) {
+                if (!checkOnline(ipHash) || !presence.get(ipHash)?.userid) {
                     response.writeHead(400, { 'Content-Type': 'application/json' })
                         .end(JSON.stringify({ status: 400, error: "Unknown error." }));
                     return;
@@ -2079,19 +2079,40 @@ wsServer.on('connection', (socket, request) => {
     socketsPerKey.set(ipKey, (socketsPerKey.get(ipKey) || 0) + 1);
     console.log(`Client connected: ${ipHash} (#${connectedClients.size})`);
 
+    // Leaving and joining a room send two reports right after each other, so the newest one waits its turn instead of being dropped
+    let newestPresence = null, presenceTimer = null, presenceAt = 0;
+    const queuePresence = data => {
+        newestPresence = data;
+        presenceTimer ??= setTimeout(async () => {
+            presenceTimer = null;
+            presenceAt = Date.now();
+            try {
+                const report = cleanPresence(newestPresence);
+                if (!report) console.log(`Refused presence from ${ipHash}`);
+                else if (!await setPresence(ipHash, report) && connectedClients.get(ipHash) === socket)
+                    // The ID is not theirs to claim, which also happens when switching to custom servers. Friends still see the name and room
+                    presence.set(ipHash, { ...report, userid: presence.get(ipHash)?.userid ?? null });
+            } catch (error) {
+                console.error('Error while saving presence:', error.message);
+            }
+        }, Math.max(0, presenceAt + 2500 - Date.now()));
+    };
+
     socket.on('message', async message => {
         try {
-            if (Date.now() - socketIntervals.get(ipHash) < 2500) return;
-            remember(socketIntervals, ipHash, Date.now());
+            const tooSoon = Date.now() - socketIntervals.get(ipHash) < 2500;
+            if (tooSoon && message.length > 1024) return;
 
             const data = JSON.parse(message.toString());
             const command = data.command;
 
             if (command === "presence") {
-                const report = cleanPresence(data);
-                if (!report || !await setPresence(ipHash, report)) console.log(`Refused presence from ${ipHash}`);
+                queuePresence(data);
                 return;
             }
+
+            if (tooSoon) return;
+            remember(socketIntervals, ipHash, Date.now());
 
             if (!["invite", "reqinvite", "preferences", "theme", "macro", "message"].includes(command)) {
                 console.log(`Invalid command from ${ipHash}: ${command}`);
@@ -2196,6 +2217,7 @@ wsServer.on('connection', (socket, request) => {
     });
 
     socket.on('close', () => {
+        clearTimeout(presenceTimer);
         if (connectedClients.get(ipHash) === socket) {
             connectedClients.delete(ipHash);
             presence.delete(ipHash);

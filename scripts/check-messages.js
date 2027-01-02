@@ -77,6 +77,17 @@ async function run() {
     assert.equal(await a.post('/frienduser', b.id), 200);
     assert.equal(await b.post('/frienduser', a.id), 200);
 
+    while ((await sql('SELECT COUNT(*) n FROM user_data'))[0].n < 3) await sleep(500);
+    // Rooms: a join right after a leave wins, and a changed user ID (custom servers) still shows the room but is not claimed
+    const seen = async () => (await (await fetch(api + '/getfriends', { headers: { 'X-Iis-Key': b.key } })).json()).friends[a.hash];
+    for (const room of ['FIRST', '', 'SECOND']) a.socket.send(JSON.stringify({ command: 'presence', userid: a.id, name: 'ann', room }));
+    await sleep(2700);
+    assert.equal((await seen()).currentRoom, 'SECOND');
+    a.socket.send(JSON.stringify({ command: 'presence', userid: 'ABCDEF0123456789', name: 'ann', room: 'CUSTOM' }));
+    await sleep(2700);
+    assert.equal((await seen()).currentRoom, 'CUSTOM');
+    assert.equal((await seen()).currentUserID, a.id);
+
     // Live, without the new field (old menus) and with it
     await a.say(b, 'secret hello');
     const { id, time, ...old } = b.got[0];
